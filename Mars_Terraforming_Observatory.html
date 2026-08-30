@@ -1,0 +1,1150 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#050208" />
+  <meta name="description" content="Interaktives 3D-Observatorium für Marskolonien, Worldhouses und langfristige Terraforming-Szenarien." />
+  <title>Mars: The Terraforming Observatory</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap');
+    :root {
+      color-scheme: dark;
+      --ink: #f8f0e8;
+      --muted: #a79e9e;
+      --line: rgba(255, 224, 204, .13);
+      --panel: rgba(13, 7, 14, .72);
+      --rust: #e66c37;
+      --ember: #ffb36b;
+      --green: #72e5aa;
+      --water: #56b5d8;
+      --ease: cubic-bezier(.22,.8,.2,1);
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #050208; }
+    body { color: var(--ink); font-family: Manrope, system-ui, sans-serif; }
+    button, input { font: inherit; }
+    button { color: inherit; transition: transform .22s var(--ease), border-color .22s, background .22s, color .22s; }
+    button:active { transform: scale(.965); }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid rgba(114,229,170,.72); outline-offset: 3px; }
+    #app, #scene { position: fixed; inset: 0; }
+    #scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #app::after {
+      content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; opacity: 0;
+      background: radial-gradient(circle at 53% 42%, transparent 40%, rgba(42,15,11,.28) 100%), linear-gradient(180deg, rgba(255,196,158,.055), rgba(111,42,28,.045));
+      transition: opacity .8s var(--ease);
+    }
+    body.surface-mode {
+      --ink: #fff7ef; --muted: #d8b7a6; --line: rgba(255,225,205,.21); --panel: rgba(55,25,21,.68);
+      --rust: #f18b5f; --ember: #ffd08c; --green: #b5dc82; --water: #9fd8dc;
+    }
+    body.surface-mode #app::after { opacity: 1; }
+    body.surface-mode .grain { opacity: .095; mix-blend-mode: soft-light; }
+    body.surface-mode .topbar {
+      border-color: rgba(255,226,207,.18);
+      background: linear-gradient(180deg, rgba(48,23,20,.78), rgba(70,30,22,.10));
+      box-shadow: 0 18px 50px rgba(66,25,18,.12);
+    }
+    body.surface-mode .seal { border-color: rgba(255,205,170,.64); box-shadow: 0 0 30px rgba(255,167,102,.26); }
+    body.surface-mode .lab-launch, body.surface-mode .language-select { background: rgba(71,32,25,.38); border-color: rgba(255,217,192,.28); }
+    .grain {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: .055;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E");
+    }
+    .topbar {
+      position: fixed; z-index: 6; left: 0; right: 0; top: 0; height: 74px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 26px;
+      border-bottom: 1px solid var(--line); background: linear-gradient(180deg, rgba(5,2,8,.86), rgba(5,2,8,.18));
+      backdrop-filter: blur(12px);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .seal { width: 35px; height: 35px; border: 1px solid rgba(255,160,98,.55); border-radius: 50%; position: relative; box-shadow: 0 0 28px rgba(230,108,55,.17); }
+    .seal::before { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: radial-gradient(circle at 36% 32%, #f6ac72, #9f351d 60%, #43130d); box-shadow: inset -3px -2px 5px rgba(0,0,0,.6); }
+    .seal::after { content: ''; position: absolute; inset: -5px; border: 1px solid rgba(255,255,255,.08); border-radius: 50%; transform: rotate(22deg) scaleY(.35); }
+    .eyebrow, .mono { font-family: 'DM Mono', monospace; letter-spacing: .13em; text-transform: uppercase; }
+    .brand strong { display: block; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+    .brand small { display: block; color: var(--muted); margin-top: 2px; font-size: 10px; letter-spacing: .08em; white-space: nowrap; }
+    .telemetry { display: flex; align-items: center; gap: 22px; }
+    .telemetry-item { min-width: 82px; }
+    .telemetry-item span { display: block; color: var(--muted); font: 9px 'DM Mono', monospace; letter-spacing: .14em; text-transform: uppercase; }
+    .telemetry-item b { display: block; margin-top: 4px; font: 500 12px 'DM Mono', monospace; }
+    .live-dot { display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1.9s infinite; }
+    .top-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 22px; }
+    .language-wrap { position: relative; display: flex; align-items: center; }
+    .language-wrap::before { content: '◎'; position: absolute; left: 11px; z-index: 1; color: var(--ember); font-size: 11px; pointer-events: none; }
+    .language-select {
+      width: 68px; height: 34px; padding: 0 24px 0 29px; appearance: none; cursor: pointer;
+      border: 1px solid rgba(255,179,107,.25); border-radius: 18px; color: #f2ded1;
+      background: linear-gradient(145deg, rgba(230,108,55,.11), rgba(255,255,255,.025));
+      font: 500 9px 'DM Mono', monospace; letter-spacing: .08em;
+    }
+    .language-wrap::after { content: '⌄'; position: absolute; right: 10px; top: 7px; color: #8e7771; font-size: 11px; pointer-events: none; }
+    @keyframes pulse { 50% { opacity: .35; transform: scale(.75); } }
+
+    .left-panel, .right-panel {
+      position: fixed; z-index: 5; top: 96px; width: min(310px, calc(100vw - 34px));
+      background: linear-gradient(145deg, rgba(23,12,20,.82), rgba(8,5,11,.64));
+      border: 1px solid var(--line); backdrop-filter: blur(20px); box-shadow: 0 24px 70px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.035); overflow: hidden;
+    }
+    .left-panel { left: 24px; padding: 20px; border-radius: 18px; }
+    .right-panel { right: 24px; border-radius: 18px; overflow: hidden; }
+    .panel-kicker { color: var(--rust); font: 10px 'DM Mono', monospace; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { max-width: 280px; margin: 9px 0 12px; font-size: clamp(27px, 3vw, 43px); line-height: .98; letter-spacing: -.05em; font-weight: 500; }
+    .lede { margin: 0; color: #b7adac; font-size: 12px; line-height: 1.65; }
+    .stage-wrap { margin-top: 21px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .stage-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
+    .stage-head span { color: var(--muted); font-size: 10px; }
+    .stage-head b { font: 500 23px 'DM Mono', monospace; color: var(--ember); }
+    input[type=range] { width: 100%; margin: 15px 0 7px; accent-color: var(--rust); cursor: pointer; }
+    .range-labels { display: flex; justify-content: space-between; color: #756e70; font: 8px 'DM Mono', monospace; text-transform: uppercase; letter-spacing: .08em; }
+    .era { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: start; margin-top: 17px; }
+    .era-icon { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(114,229,170,.26); border-radius: 50%; color: var(--green); font-size: 15px; }
+    .era b { display: block; font-size: 11px; margin-bottom: 3px; }
+    .era p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+
+    .site-header { padding: 17px 18px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); }
+    .site-header b { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; }
+    .count { color: var(--muted); font: 10px 'DM Mono', monospace; }
+    .sites { max-height: calc(100vh - 248px); overflow: auto; scrollbar-width: thin; }
+    .site-row {
+      width: 100%; text-align: left; padding: 14px 17px; display: grid; grid-template-columns: 28px 1fr auto;
+      gap: 10px; align-items: center; border: 0; border-bottom: 1px solid rgba(255,255,255,.055); background: transparent; cursor: pointer;
+      transition: background .3s var(--ease), padding-left .3s var(--ease), color .3s;
+    }
+    .site-row:hover, .site-row.active { background: rgba(230,108,55,.09); padding-left: 21px; }
+    .site-row.active { box-shadow: inset 2px 0 var(--rust); }
+    .kind-icon { width: 26px; height: 26px; border: 1px solid rgba(255,179,107,.24); border-radius: 50%; display: grid; place-items: center; color: var(--ember); font-size: 12px; }
+    .site-row b { display: block; font-size: 11px; }
+    .site-row small { display: block; color: #81787a; font: 8px 'DM Mono', monospace; margin-top: 3px; text-transform: uppercase; }
+    .arrow { color: #695e60; }
+    .science-note { padding: 14px 17px; color: #8e8585; font-size: 9px; line-height: 1.5; background: rgba(255,255,255,.018); }
+
+    .detail-card {
+      position: fixed; z-index: 7; left: 50%; bottom: 34px; width: min(560px, calc(100vw - 36px));
+      transform: translate(-50%, 18px); opacity: 0; pointer-events: none;
+      display: grid; grid-template-columns: 5px 1fr; background: rgba(12,7,12,.88); border: 1px solid rgba(255,179,107,.2);
+      backdrop-filter: blur(22px); transition: opacity .34s var(--ease), transform .34s var(--ease); box-shadow: 0 22px 64px rgba(0,0,0,.5), inset 0 1px rgba(255,255,255,.04); border-radius: 16px; overflow: hidden;
+    }
+    .detail-card.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+    .detail-accent { background: linear-gradient(var(--ember), var(--rust)); }
+    .detail-body { padding: 16px 17px; }
+    .detail-top { display: flex; align-items: start; justify-content: space-between; gap: 20px; }
+    .detail-top h2 { margin: 3px 0 0; font-size: 17px; letter-spacing: -.02em; }
+    .detail-meta { color: var(--rust); font: 8px 'DM Mono', monospace; letter-spacing: .12em; text-transform: uppercase; }
+    .detail-card p { color: #b4aaaa; font-size: 11px; line-height: 1.55; margin: 9px 0 0; }
+    .enter-site { margin-top: 12px; height: 34px; padding: 0 14px; border: 1px solid rgba(114,229,170,.42); border-radius: 10px; background: rgba(114,229,170,.1); color: #b9f6d3; cursor: pointer; font: 9px 'DM Mono', monospace; letter-spacing: .09em; text-transform: uppercase; }
+    .enter-site:hover { background: rgba(114,229,170,.2); }
+    .close { width: 28px; height: 28px; border: 1px solid var(--line); background: transparent; border-radius: 50%; cursor: pointer; }
+    .close:hover { border-color: var(--rust); }
+
+    .controls {
+      position: fixed; z-index: 5; right: 24px; bottom: 24px; display: flex; gap: 8px;
+    }
+    .control-btn, .hud-toggle {
+      min-width: 42px; height: 42px; padding: 0 13px; display: inline-grid; place-items: center; border: 1px solid var(--line);
+      background: rgba(12,7,13,.68); backdrop-filter: blur(14px); border-radius: 50%; cursor: pointer; transition: border .2s, background .2s;
+    }
+    .control-btn:hover, .control-btn.active { border-color: rgba(255,179,107,.6); background: rgba(230,108,55,.14); }
+    .hud-toggle { display: none; position: fixed; top: 88px; right: 15px; z-index: 9; }
+    .orbit-guide { position: fixed; z-index: 4; left: 50%; bottom: 18px; transform: translateX(-50%); color: #71696b; font: 8px 'DM Mono', monospace; letter-spacing: .1em; text-transform: uppercase; pointer-events: none; }
+    .marker-label { position: fixed; z-index: 4; pointer-events: none; transform: translate(-50%, -50%); opacity: 0; transition: opacity .2s; }
+    .marker-label.visible { opacity: 1; }
+    .marker-label span { display: block; padding: 5px 7px; color: #dcd1cc; font: 8px 'DM Mono', monospace; letter-spacing: .07em; text-transform: uppercase; background: rgba(10,5,10,.7); border: 1px solid rgba(255,179,107,.15); white-space: nowrap; }
+
+    .lab-launch {
+      height: 34px; padding: 0 14px; border: 1px solid rgba(114,229,170,.28); border-radius: 18px;
+      background: rgba(28,86,62,.12); color: #b8f5d2; cursor: pointer; font: 9px 'DM Mono', monospace;
+      letter-spacing: .11em; text-transform: uppercase; transition: background .2s, border .2s;
+    }
+    .lab-launch:hover { background: rgba(46,142,100,.2); border-color: rgba(114,229,170,.6); }
+    .colony-lab {
+      position: fixed; z-index: 12; inset: 74px 0 0; overflow: auto; visibility: hidden; opacity: 0;
+      background: radial-gradient(circle at 50% 45%, rgba(42,17,16,.88), rgba(5,2,8,.97) 58%);
+      transition: opacity .28s, visibility .28s;
+    }
+    .colony-lab.open { visibility: visible; opacity: 1; }
+    body.lab-mode .left-panel, body.lab-mode .right-panel, body.lab-mode .detail-card,
+    body.lab-mode .controls, body.lab-mode .marker-label, body.lab-mode .hud-toggle, body.lab-mode .orbit-guide { opacity: 0 !important; pointer-events: none !important; }
+    .lab-bar {
+      min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 22px;
+      border-bottom: 1px solid var(--line); background: rgba(9,5,10,.7); position: sticky; top: 0; z-index: 3; backdrop-filter: blur(18px);
+    }
+    .lab-title { min-width: 0; }
+    .lab-title .panel-kicker { color: var(--green); }
+    .lab-title h2 { margin: 4px 0 0; font-size: 18px; letter-spacing: -.02em; }
+    .lab-status { display: flex; align-items: center; gap: 18px; margin-left: auto; }
+    .lab-status div span { display: block; color: var(--muted); font: 8px 'DM Mono', monospace; text-transform: uppercase; letter-spacing: .1em; }
+    .lab-status div b { display: block; margin-top: 4px; font: 11px 'DM Mono', monospace; }
+    .lab-close { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+    .lab-close:hover { border-color: var(--rust); }
+    .lab-grid { min-height: calc(100vh - 144px); display: grid; grid-template-columns: minmax(260px, .78fr) minmax(430px, 1.65fr) minmax(280px, .88fr); }
+    .lab-column { min-width: 0; padding: 18px; border-right: 1px solid var(--line); }
+    .lab-column:last-child { border-right: 0; }
+    .lab-section-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 13px; }
+    .lab-section-head b { font-size: 11px; text-transform: uppercase; letter-spacing: .11em; }
+    .lab-section-head span { color: var(--muted); font: 8px 'DM Mono', monospace; letter-spacing: .09em; text-transform: uppercase; }
+    .phase-list { display: grid; gap: 6px; }
+    .phase-row { padding: 10px 11px; display: grid; grid-template-columns: 46px 1fr; gap: 9px; border: 1px solid rgba(255,255,255,.055); border-radius: 11px; background: rgba(255,255,255,.018); transition: border .28s, background .28s, transform .28s var(--ease); }
+    .phase-row.active { transform: translateX(3px); }
+    .phase-row.active { border-color: rgba(114,229,170,.42); background: rgba(114,229,170,.07); }
+    .phase-time { color: var(--ember); font: 8px 'DM Mono', monospace; }
+    .phase-row b { display: block; font-size: 10px; }
+    .phase-row small { display: block; color: var(--muted); font-size: 8px; line-height: 1.45; margin-top: 2px; }
+    .config { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 13px; }
+    .config-row { margin: 11px 0; }
+    .config-label { display: flex; justify-content: space-between; color: #b8aeae; font-size: 9px; }
+    .config-label output { color: var(--green); font-family: 'DM Mono', monospace; }
+    .config input[type=range] { margin: 6px 0 0; }
+    .select-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 12px; }
+    select, .sim-btn { height: 34px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.035); color: var(--ink); padding: 0 9px; font: 9px 'DM Mono', monospace; }
+    option { background: #100a10; }
+    .sim-btn { cursor: pointer; text-transform: uppercase; letter-spacing: .08em; }
+    .sim-btn.primary { color: #07130d; background: var(--green); border-color: var(--green); font-weight: 700; }
+    .sim-btn.danger { color: #ffb08b; border-color: rgba(230,108,55,.36); }
+    .sim-actions { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin-top: 9px; }
+
+    .organism-column { display: flex; flex-direction: column; background: radial-gradient(circle at 50% 45%, rgba(114,229,170,.035), transparent 58%); }
+    .organism-frame { min-height: 390px; flex: 1; position: relative; border: 1px solid rgba(255,255,255,.06); border-radius: 18px; background: radial-gradient(circle at center, rgba(8,26,20,.35), rgba(5,3,8,.14)); overflow: hidden; box-shadow: inset 0 1px rgba(255,255,255,.035); }
+    .organism-frame::before { content: ''; position: absolute; inset: 0; opacity: .12; background-image: linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px); background-size: 36px 36px; }
+    #organismSvg { position: relative; width: 100%; height: 100%; min-height: 390px; display: block; }
+    .system-link { stroke: #375549; stroke-width: 2; fill: none; opacity: .5; stroke-dasharray: 5 8; animation: flow 8s linear infinite; transition: stroke .3s, opacity .3s; }
+    .system-link.warn { stroke: #d78744; opacity: .75; }
+    .system-link.critical { stroke: #ed5b44; opacity: .9; animation-duration: 2.4s; }
+    @keyframes flow { to { stroke-dashoffset: -80; } }
+    .system-node { cursor: default; }
+    .system-node .node-halo { fill: rgba(114,229,170,.035); stroke: rgba(114,229,170,.2); stroke-width: 1; }
+    .system-node .node-core { fill: #173b2d; stroke: #72e5aa; stroke-width: 2; transition: fill .3s, stroke .3s; }
+    .system-node.warn .node-core { fill: #54351d; stroke: #ffb36b; }
+    .system-node.critical .node-core { fill: #581c18; stroke: #ff6653; filter: url(#redGlow); }
+    .system-node .node-ring { fill: none; stroke: rgba(114,229,170,.22); stroke-width: 1; stroke-dasharray: 3 5; transform-box: fill-box; transform-origin: center; animation: spin 14s linear infinite; }
+    .system-node text { fill: #ede5df; font: 500 11px 'DM Mono', monospace; text-anchor: middle; pointer-events: none; }
+    .system-node .node-value { fill: #9b9192; font-size: 9px; }
+    .core-node .node-core { fill: #143d2e; }
+    .core-node .node-halo { animation: organicPulse 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes organicPulse { 50% { transform: scale(1.11); opacity: .42; } }
+    .organism-legend { position: absolute; left: 10px; bottom: 9px; display: flex; gap: 10px; color: var(--muted); font: 7px 'DM Mono', monospace; text-transform: uppercase; }
+    .organism-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
+    .resource-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 8px; }
+    .resource-card { padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); }
+    .resource-card span { color: var(--muted); font: 7px 'DM Mono', monospace; letter-spacing: .08em; text-transform: uppercase; }
+    .resource-card b { display: block; margin-top: 4px; font: 500 12px 'DM Mono', monospace; }
+    .resource-card small { display: block; color: #736b6d; font-size: 7px; margin-top: 3px; }
+
+    .risk-card { padding: 14px; border: 1px solid rgba(255,179,107,.16); border-radius: 15px; background: rgba(230,108,55,.045); box-shadow: inset 0 1px rgba(255,255,255,.03); }
+    .risk-top { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+    .risk-score { font: 500 30px 'DM Mono', monospace; color: var(--ember); }
+    .risk-card p { margin: 7px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+    .weakness-list { display: grid; gap: 7px; margin-top: 12px; }
+    .weakness { padding: 10px; border: 1px solid rgba(255,255,255,.05); border-left: 2px solid var(--ember); border-radius: 4px 11px 11px 4px; background: rgba(255,255,255,.025); }
+    .weakness.critical { border-color: #ff6653; background: rgba(255,73,55,.055); }
+    .weakness b { display: flex; justify-content: space-between; gap: 10px; font-size: 9px; }
+    .weakness b span { color: var(--ember); font: 7px 'DM Mono', monospace; text-transform: uppercase; }
+    .weakness p { margin: 4px 0 0; color: #948b8c; font-size: 8px; line-height: 1.45; }
+    .event-log { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--line); }
+    .event-items { max-height: 190px; overflow: auto; }
+    .event { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.05); display: grid; grid-template-columns: 48px 1fr; gap: 8px; }
+    .event time { color: var(--rust); font: 7px 'DM Mono', monospace; }
+    .event span { color: #a79d9e; font-size: 8px; line-height: 1.45; }
+
+    .surface-hud {
+      position: fixed; z-index: 8; left: 22px; top: 94px; width: min(390px, calc(100vw - 44px));
+      opacity: 0; visibility: hidden; transform: translateY(-10px); transition: opacity .3s, transform .3s, visibility .3s;
+      border: 1px solid rgba(114,229,170,.22); border-radius: 18px; overflow: hidden; background: rgba(8,6,10,.76); backdrop-filter: blur(18px); box-shadow: 0 22px 70px rgba(0,0,0,.4), inset 0 1px rgba(255,255,255,.04);
+    }
+    body.surface-mode .surface-hud {
+      border-color: rgba(255,221,197,.29);
+      background: linear-gradient(145deg, rgba(67,31,25,.81), rgba(39,20,18,.69));
+      box-shadow: 0 24px 75px rgba(54,20,15,.33), inset 0 1px rgba(255,244,232,.12);
+    }
+    body.surface-mode .surface-copy { color: #d9bdad; }
+    body.surface-mode .surface-vital span { color: #b9907c; }
+    body.surface-mode .surface-actions button { background: rgba(255,231,210,.055); }
+    body.surface-mode .surface-actions button:first-child { border-color: rgba(181,220,130,.45); color: #dff0b9; }
+    body.surface-mode .surface-guide { color: #f0d1bf; background: rgba(57,26,21,.58); border-color: rgba(255,226,207,.2); }
+    .surface-hud.show { opacity: 1; visibility: visible; transform: none; }
+    .surface-head { display: flex; align-items: start; gap: 11px; padding: 14px; border-bottom: 1px solid var(--line); }
+    .surface-back { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.025); cursor: pointer; }
+    .surface-head h2 { margin: 3px 0 0; font-size: 16px; }
+    .surface-copy { padding: 11px 14px; color: #9f9597; font-size: 9px; line-height: 1.5; }
+    .surface-vitals { display: grid; grid-template-columns: repeat(3,1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .surface-vital { padding: 9px 10px; border-right: 1px solid var(--line); }
+    .surface-vital:last-child { border-right: 0; }
+    .surface-vital span { display: block; color: #766e70; font: 7px 'DM Mono', monospace; letter-spacing: .08em; text-transform: uppercase; }
+    .surface-vital b { display: block; margin-top: 4px; font: 10px 'DM Mono', monospace; color: var(--green); }
+    .surface-actions { display: flex; gap: 7px; padding: 10px 14px; }
+    .surface-actions button { height: 31px; flex: 1; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.025); cursor: pointer; font: 8px 'DM Mono', monospace; letter-spacing: .08em; text-transform: uppercase; }
+    .surface-actions button:first-child { border-color: rgba(114,229,170,.3); color: #b9f6d3; }
+    .surface-help { margin-left: auto; flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(114,229,170,.26); background: rgba(114,229,170,.06); color: var(--green); cursor: pointer; }
+    .surface-guide { position: fixed; z-index: 7; bottom: 20px; left: 50%; transform: translateX(-50%); opacity: 0; visibility: hidden; color: #a19899; font: 8px 'DM Mono', monospace; letter-spacing: .1em; text-transform: uppercase; background: rgba(8,5,9,.62); border: 1px solid var(--line); padding: 7px 10px; white-space: nowrap; transition: opacity .3s, visibility .3s; }
+    .surface-guide.show { opacity: 1; visibility: visible; }
+    .surface-transition { position: fixed; z-index: 19; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle, rgba(233,132,82,.78), rgba(5,2,8,.98) 68%); transition: opacity .42s; }
+    .surface-transition.active { opacity: 1; }
+    body.surface-mode .left-panel, body.surface-mode .right-panel, body.surface-mode .detail-card,
+    body.surface-mode .controls, body.surface-mode .marker-label, body.surface-mode .hud-toggle, body.surface-mode .orbit-guide { opacity: 0 !important; pointer-events: none !important; }
+
+    .surface-briefing {
+      position: fixed; z-index: 10; right: 22px; bottom: 22px; width: min(390px, calc(100vw - 44px)); min-height: 220px;
+      opacity: 0; visibility: hidden; transform: translateY(18px) scale(.985); overflow: hidden;
+      border: 1px solid rgba(255,179,107,.25); border-radius: 20px; background: linear-gradient(145deg, rgba(18,10,16,.93), rgba(7,5,9,.86));
+      backdrop-filter: blur(24px); box-shadow: 0 28px 90px rgba(0,0,0,.55), inset 0 1px rgba(255,255,255,.05);
+      transition: opacity .38s var(--ease), transform .38s var(--ease), visibility .38s;
+    }
+    body.surface-mode .surface-briefing {
+      border-color: rgba(255,212,180,.34);
+      background: linear-gradient(145deg, rgba(72,33,27,.90), rgba(40,21,18,.82));
+      box-shadow: 0 28px 90px rgba(56,20,15,.4), inset 0 1px rgba(255,246,236,.11);
+    }
+    body.surface-mode .briefing-body p { color: #dec2b2; }
+    body.surface-mode .briefing-why { border-color: rgba(181,220,130,.22); background: rgba(132,159,85,.10); color: #e0e9c9; }
+    .surface-briefing.open { opacity: 1; visibility: visible; transform: none; }
+    .briefing-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    .briefing-signal { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+    .briefing-top b { font: 500 9px 'DM Mono', monospace; letter-spacing: .12em; text-transform: uppercase; }
+    .briefing-time { margin-left: auto; color: var(--ember); font: 9px 'DM Mono', monospace; }
+    .briefing-close { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+    .briefing-body { padding: 17px 18px 14px; min-height: 150px; }
+    .briefing-index { color: var(--rust); font: 8px 'DM Mono', monospace; letter-spacing: .11em; text-transform: uppercase; }
+    .briefing-body h3 { margin: 7px 0 8px; font-size: 18px; line-height: 1.15; letter-spacing: -.025em; }
+    .briefing-body p { min-height: 42px; margin: 0; color: #aaa0a1; font-size: 10px; line-height: 1.6; }
+    .briefing-why { margin-top: 12px; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(114,229,170,.13); background: rgba(114,229,170,.045); color: #b9d7c6; font-size: 8px; line-height: 1.45; }
+    .briefing-why b { color: var(--green); font-family: 'DM Mono', monospace; text-transform: uppercase; letter-spacing: .08em; }
+    .briefing-foot { display: flex; align-items: center; gap: 10px; padding: 0 18px 13px; }
+    .briefing-dots { display: flex; gap: 5px; }
+    .briefing-dot { width: 5px; height: 5px; border-radius: 50%; background: #4b4447; transition: width .3s var(--ease), background .3s; }
+    .briefing-dot.active { width: 16px; border-radius: 4px; background: var(--ember); }
+    .briefing-progress { flex: 1; height: 2px; background: rgba(255,255,255,.08); overflow: hidden; border-radius: 2px; }
+    .briefing-progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,var(--rust),var(--green)); }
+    body.briefing-open .surface-guide { opacity: 0; visibility: hidden; }
+
+    .loading { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #050208; transition: opacity .8s, visibility .8s; }
+    .loading.done { opacity: 0; visibility: hidden; }
+    .loading-core { text-align: center; }
+    .loader-orbit { width: 74px; height: 74px; margin: 0 auto 18px; border: 1px solid rgba(230,108,55,.25); border-top-color: var(--rust); border-radius: 50%; animation: spin 1.4s linear infinite; position: relative; }
+    .loader-orbit::after { content: ''; position: absolute; width: 24px; height: 24px; left: 24px; top: 24px; border-radius: 50%; background: #a43e22; box-shadow: 0 0 22px #7a2618; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading span { color: var(--muted); font: 9px 'DM Mono', monospace; letter-spacing: .18em; text-transform: uppercase; }
+
+    @media (max-width: 820px) {
+      .topbar { height: 64px; padding: 0 15px; }
+      .brand small, .telemetry-item:not(:first-child) { display: none; }
+      .telemetry { gap: 6px; }
+      .top-actions { margin-right: 10px; gap: 6px; }
+      .left-panel { top: 78px; left: 12px; width: min(282px, calc(100vw - 24px)); padding: 16px; }
+      .left-panel h1 { font-size: 27px; max-width: 240px; }
+      .right-panel { top: 78px; left: 12px; right: auto; width: min(300px, calc(100vw - 24px)); transform: translateX(calc(-100% - 20px)); transition: transform .28s; }
+      .right-panel.open { transform: none; }
+      .hud-toggle { display: grid; }
+      .detail-card { bottom: 84px; }
+      .controls { right: 13px; bottom: 18px; }
+      .orbit-guide { display: none; }
+      .lab-launch { margin-left: auto; }
+      .colony-lab { inset: 64px 0 0; }
+      .lab-grid { min-height: 0; grid-template-columns: 290px minmax(430px, 1fr); }
+      .diagnosis-column { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+      .surface-hud { top: 78px; left: 12px; }
+      .surface-briefing { right: 12px; bottom: 14px; }
+    }
+    @media (max-width: 560px) {
+      .left-panel { top: auto; bottom: 74px; width: calc(100vw - 24px); }
+      .left-panel h1, .left-panel .lede { display: none; }
+      .stage-wrap { margin: 0; padding: 0; border: 0; }
+      .era { margin-top: 11px; }
+      .right-panel { top: 76px; max-height: calc(100vh - 166px); }
+      .sites { max-height: calc(100vh - 262px); }
+      .detail-card { bottom: 182px; }
+      .controls { bottom: 18px; }
+      .brand { max-width: 62px; }
+      .brand strong { font-size: 0; }
+      .brand strong::after { content: 'MARS'; font-size: 11px; }
+      .lab-launch { padding: 0 10px; font-size: 8px; margin-right: 5px; }
+      .top-actions { margin-left: auto; margin-right: 2px; }
+      .language-select { width: 58px; padding-left: 26px; padding-right: 18px; }
+      .telemetry { display: none; }
+      .lab-status > div:nth-child(2) { display: none; }
+      .lab-bar { padding: 10px 12px; }
+      .lab-title h2 { font-size: 13px; }
+      .lab-grid { display: block; }
+      .lab-column { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 12px; }
+      .organism-frame, #organismSvg { min-height: 360px; }
+      .resource-strip { grid-template-columns: repeat(2, 1fr); }
+      .surface-hud { width: calc(100vw - 24px); }
+      body.briefing-open .surface-hud.show { opacity: 0; transform: translateY(-115%); pointer-events: none; }
+      .surface-copy { display: none; }
+      .surface-guide { bottom: 12px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
+      .surface-briefing { width: calc(100vw - 24px); min-height: 0; }
+      .briefing-body { min-height: 130px; padding: 14px; }
+      .briefing-body h3 { font-size: 15px; }
+      .briefing-body p { min-height: 36px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"><div id="scene" aria-label="Interaktiver dreidimensionaler Mars"></div></div>
+  <div class="grain"></div>
+  <div class="loading" id="loading"><div class="loading-core"><div class="loader-orbit"></div><span data-i18n="loading">Planetensystem wird kalibriert</span></div></div>
+
+  <header class="topbar">
+    <div class="brand"><div class="seal" aria-hidden="true"></div><div><strong>Mars Observatory</strong><small>Terraforming & Settlement Laboratory</small></div></div>
+    <div class="top-actions">
+      <button class="lab-launch" id="openLab" data-i18n="lab.open">Kolonie-Organismus</button>
+      <label class="language-wrap" aria-label="Sprache"><select class="language-select" id="languageSelect" aria-label="Sprache auswählen"><option value="de">DE</option><option value="en">EN</option><option value="fr">FR</option><option value="tr">TR</option><option value="es">ES</option></select></label>
+    </div>
+    <div class="telemetry">
+      <div class="telemetry-item"><span><i class="live-dot"></i><i data-i18n="top.sol" style="font-style:normal">Sol-Zeit</i></span><b id="solClock">00:00:00</b></div>
+      <div class="telemetry-item"><span data-i18n="top.distance">Entfernung</span><b>225 M km</b></div>
+      <div class="telemetry-item"><span data-i18n="top.status">Status</span><b style="color:var(--green)" data-i18n="top.simulation">SIMULATION</b></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="left-panel" aria-label="Terraforming-Steuerung">
+      <span class="panel-kicker" data-i18n="hero.kicker">Planetare Intervention</span>
+      <h1 data-i18n="hero.title">Eine Welt in Zeitlupe.</h1>
+      <p class="lede" data-i18n="hero.lede">Erkunde Orte, Kolonien und denkbare Entwicklungsschritte. Der Regler visualisiert ein Szenario — keine Prognose.</p>
+      <div class="stage-wrap">
+        <div class="stage-head"><span data-i18n="hero.stage">Terraforming-Index</span><b id="stageValue">15%</b></div>
+        <input id="stageSlider" type="range" min="0" max="100" value="15" aria-label="Terraforming-Stufe" />
+        <div class="range-labels"><span data-i18n="hero.today">Heute</span><span>Worldhouse</span><span data-i18n="hero.biosphere">Biosphäre</span></div>
+        <div class="era"><div class="era-icon" id="eraIcon">⌂</div><div><b id="eraTitle">Geschützte Außenposten</b><p id="eraText">Lokale Dome und unterirdische Habitate. Die Marsatmosphäre bleibt unverändert lebensfeindlich.</p></div></div>
+      </div>
+    </section>
+
+    <button class="hud-toggle" id="hudToggle" aria-label="Orte öffnen">⌖</button>
+    <aside class="right-panel" id="rightPanel" aria-label="Mars-Orte">
+      <div class="site-header"><b data-i18n="sites.title">Orbitale Ziele</b><span class="count" data-i18n="sites.count">04 ORTE</span></div>
+      <div class="sites" id="siteList"></div>
+      <div class="science-note" data-i18n="sites.note">Geografische Positionen sind näherungsweise. Kepler Base ist ein narratives Szenario; die geologischen Orte sind real.</div>
+    </aside>
+
+    <article class="detail-card" id="detailCard" aria-live="polite">
+      <div class="detail-accent"></div><div class="detail-body"><div class="detail-top"><div><span class="detail-meta" id="detailMeta"></span><h2 id="detailTitle"></h2></div><button class="close" id="closeDetail" aria-label="Infokarte schließen">×</button></div><p id="detailText"></p><button class="enter-site" id="enterSite" data-i18n="sites.enter">Standort in 3D betreten</button></div>
+    </article>
+  </main>
+
+  <div class="controls" aria-label="Kamerasteuerung">
+    <button class="control-btn active" id="rotateBtn" aria-label="Automatische Rotation ein- oder ausschalten" title="Auto-Rotation">↻</button>
+    <button class="control-btn" id="resetBtn" aria-label="Kamera zurücksetzen" title="Ansicht zurücksetzen">⌂</button>
+  </div>
+  <div class="orbit-guide" data-i18n="controls.orbit">Ziehen: drehen · Scrollen: zoomen · Markierung: fokussieren</div>
+  <div id="labels"></div>
+  <aside class="surface-hud" id="surfaceHud">
+    <div class="surface-head"><button class="surface-back" id="backToOrbit" aria-label="Zurück in den Marsorbit">←</button><div><span class="panel-kicker" id="surfaceKind">Standort</span><h2 id="surfaceTitle">Kepler Base</h2></div><button class="surface-help" id="briefingReplay" aria-label="15-Sekunden-Erklärung erneut starten">?</button></div>
+    <div class="surface-copy" id="surfaceCopy">Freie 360°-Ansicht. Die sichtbaren Flüsse reagieren auf die Sol-Simulation.</div>
+    <div class="surface-vitals"><div class="surface-vital"><span data-i18n="surface.energy">Energiepfad</span><b id="surfaceEnergy">AKTIV</b></div><div class="surface-vital"><span data-i18n="surface.organism">Organismus</span><b id="surfacePulse">72 BPM</b></div><div class="surface-vital"><span data-i18n="surface.load">Belastung</span><b id="surfaceRisk">HOCH</b></div></div>
+    <div class="surface-actions"><button id="surfaceImpulse" data-i18n="surface.impulse">Systemimpuls</button><button id="surfaceOrganism" data-i18n="surface.openOrganism">Organismus öffnen</button><button id="surfaceOrbit" data-i18n="surface.orbit">Orbit</button></div>
+  </aside>
+  <div class="surface-guide" id="surfaceGuide" data-i18n="surface.guide">Ziehen: 360° · Scrollen: Detailtiefe · leuchtende Flüsse: aktive Systeme</div>
+  <div class="surface-transition" id="surfaceTransition"></div>
+  <section class="surface-briefing" id="surfaceBriefing" aria-live="polite" aria-hidden="true" aria-label="15-Sekunden-Standortbriefing">
+    <header class="briefing-top"><i class="briefing-signal"></i><b data-i18n="brief.header">15 Sekunden · Lagebriefing</b><span class="briefing-time" id="briefingTime">00:15</span><button class="briefing-close" id="briefingClose" aria-label="Erklärung schließen">×</button></header>
+    <div class="briefing-body"><span class="briefing-index" id="briefingIndex">01 / 05</span><h3 id="briefingTitle">Standort erwacht</h3><p id="briefingText"></p><div class="briefing-why" id="briefingWhy"><b data-i18n="brief.why">Warum:</b> <span></span></div></div>
+    <footer class="briefing-foot"><div class="briefing-dots" id="briefingDots"></div><div class="briefing-progress"><i id="briefingProgress"></i></div></footer>
+  </section>
+
+  <section class="colony-lab" id="colonyLab" aria-hidden="true">
+    <header class="lab-bar">
+      <div class="lab-title"><span class="panel-kicker">Kepler Base · Life Support Twin</span><h2 data-i18n="lab.title">Ein Sol unter realem Systemdruck</h2></div>
+      <div class="lab-status">
+        <div><span data-i18n="lab.simulation">Simulation</span><b id="simState">PAUSIERT</b></div>
+        <div><span data-i18n="lab.phase">Phase</span><b id="simPhase">MORGEN</b></div>
+        <div><span data-i18n="lab.clock">Sol / Uhr</span><b id="simClock">001 · 06:30</b></div>
+      </div>
+      <button class="lab-close" id="closeLab" aria-label="Kolonie-Simulation schließen">×</button>
+    </header>
+
+    <div class="lab-grid">
+      <aside class="lab-column schedule-column">
+        <div class="lab-section-head"><b data-i18n="lab.cycle">Tageskreislauf</b><span data-i18n="lab.crewline">8 Personen · 24 h 39 m</span></div>
+        <div class="phase-list" id="phaseList">
+          <div class="phase-row" data-phase="sleep"><span class="phase-time">22–06:30</span><div><b data-i18n="phase.sleep.title">Abgeschirmter Schlaf</b><small data-i18n="phase.sleep.text">Lava-Röhre oder Regolith. Luft, Wärme und CO₂-Filter laufen permanent.</small></div></div>
+          <div class="phase-row" data-phase="morning"><span class="phase-time">06:30–09</span><div><b data-i18n="phase.morning.title">Hygiene & Planung</b><small data-i18n="phase.morning.text">Recyceltes Wasser, Hydroponik-Frühstück und Crew-Planung ohne Echtzeit-Erde.</small></div></div>
+          <div class="phase-row" data-phase="work"><span class="phase-time">09–13</span><div><b data-i18n="phase.work.title">Eis, Rover, Habitat</b><small data-i18n="phase.work.text">Wasser gewinnen, Sauerstoff erzeugen, Staub entfernen und Dichtungen prüfen.</small></div></div>
+          <div class="phase-row" data-phase="exercise"><span class="phase-time">13–15</span><div><b data-i18n="phase.exercise.title">Pflichtsport</b><small data-i18n="phase.exercise.text">Zwei Stunden Widerstand und Laufband gegen 0,38-g-Abbau.</small></div></div>
+          <div class="phase-row" data-phase="maintenance"><span class="phase-time">15–19</span><div><b data-i18n="phase.maintenance.title">Gewächshaus & Wartung</b><small data-i18n="phase.maintenance.text">Pflanzen sichern Nahrung und Psyche. Perchlorat-Boden bleibt getrennt.</small></div></div>
+          <div class="phase-row" data-phase="evening"><span class="phase-time">19–22</span><div><b data-i18n="phase.evening.title">Medizin & Freizeit</b><small data-i18n="phase.evening.text">Blutwerte, Systemcheck, lokaler Medienserver und Konfliktprävention.</small></div></div>
+        </div>
+
+        <div class="config">
+          <div class="lab-section-head"><b data-i18n="config.title">Realparameter</b><span data-i18n="config.live">verändert Risiken live</span></div>
+          <label class="config-row"><span class="config-label"><i data-i18n="config.shield" style="font-style:normal">Regolith-Schutz</i> <output id="shieldOut">3.0 m</output></span><input id="shieldInput" type="range" min="0.5" max="5" step="0.1" value="3" /></label>
+          <label class="config-row"><span class="config-label"><i data-i18n="config.recycle" style="font-style:normal">Wasser-Rückgewinnung</i> <output id="recycleOut">94%</output></span><input id="recycleInput" type="range" min="80" max="99" step="1" value="94" /></label>
+          <label class="config-row"><span class="config-label"><i data-i18n="config.nuclear" style="font-style:normal">Nuklearer Energieanteil</i> <output id="nuclearOut">38%</output></span><input id="nuclearInput" type="range" min="0" max="75" step="1" value="38" /></label>
+          <label class="config-row"><span class="config-label"><i data-i18n="config.exercise" style="font-style:normal">Sport pro Person</i> <output id="exerciseOut">2.0 h</output></span><input id="exerciseInput" type="range" min="0" max="3" step="0.25" value="2" /></label>
+          <label class="config-row"><span class="config-label"><i data-i18n="config.delay" style="font-style:normal">Erde-Signalverzug</i> <output id="delayOut">12 min</output></span><input id="delayInput" type="range" min="4" max="22" step="1" value="12" /></label>
+          <label class="config-row"><span class="config-label"><i data-i18n="config.storm" style="font-style:normal">Staubsturm-Restdauer</i> <output id="stormOut">21 Sols</output></span><input id="stormInput" type="range" min="0" max="30" step="1" value="21" /></label>
+          <div class="select-row">
+            <select id="priorityInput" aria-label="Arbeitspriorität"><option value="balanced" data-i18n="priority.balanced">Priorität: Balance</option><option value="survival" data-i18n="priority.survival">Überleben</option><option value="maintenance" data-i18n="priority.maintenance">Wartung</option><option value="health" data-i18n="priority.health">Crew-Gesundheit</option></select>
+            <select id="speedInput" aria-label="Simulationsgeschwindigkeit"><option value="1" data-i18n="speed.one">Tempo ×1</option><option value="4" selected data-i18n="speed.four">Tempo ×4</option><option value="12" data-i18n="speed.twelve">Tempo ×12</option></select>
+          </div>
+          <div class="sim-actions"><button class="sim-btn primary" id="runSim" data-i18n="sim.run">Sol starten</button><button class="sim-btn danger" id="resetSim" data-i18n="sim.reset">Reset</button></div>
+        </div>
+      </aside>
+
+      <section class="lab-column organism-column">
+        <div class="lab-section-head"><b data-i18n="organism.title">Kolonie-Organismus</b><span id="organismSummary">Flüsse werden berechnet</span></div>
+        <div class="organism-frame">
+          <svg id="organismSvg" viewBox="0 0 800 620" role="img" aria-label="Abhängigkeiten der Kolonie-Systeme">
+            <defs><filter id="redGlow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+            <g id="systemLinks"></g><g id="systemNodes"></g>
+          </svg>
+          <div class="organism-legend"><span><i style="background:#72e5aa"></i><em data-i18n="status.stable" style="font-style:normal">stabil</em></span><span><i style="background:#ffb36b"></i><em data-i18n="status.loaded" style="font-style:normal">belastet</em></span><span><i style="background:#ff6653"></i><em data-i18n="status.critical" style="font-style:normal">kritisch</em></span></div>
+        </div>
+        <div class="resource-strip">
+          <div class="resource-card"><span data-i18n="resource.energy">Batteriespeicher</span><b id="energyStock">1.82 MWh</b><small id="energyNote">76% · Entladung</small></div>
+          <div class="resource-card"><span data-i18n="resource.water">Wasserpuffer</span><b id="waterStock">4,260 L</b><small id="waterNote">82% · Kreislauf</small></div>
+          <div class="resource-card"><span data-i18n="resource.oxygen">O₂-Puffer</span><b id="oxygenStock">91.4 kg</b><small id="oxygenNote">13.6 Crew-Sols</small></div>
+          <div class="resource-card"><span data-i18n="resource.food">Nahrung</span><b id="foodStock">812 kg</b><small id="foodNote">186 Sols netto</small></div>
+        </div>
+      </section>
+
+      <aside class="lab-column diagnosis-column">
+        <div class="lab-section-head"><b data-i18n="diagnosis.title">Schwachstellen-Diagnose</b><span data-i18n="diagnosis.subtitle">Abhängigkeiten statt Romantik</span></div>
+        <div class="risk-card">
+          <div class="risk-top"><div><span class="panel-kicker" data-i18n="diagnosis.risk">Systemrisiko</span><div class="risk-score" id="riskScore">68</div></div><span class="count" id="riskLabel">HOCH</span></div>
+          <p id="riskText">Der Staubsturm macht Strom zum Engpass. Fällt Energie, verlieren Elektrolyse, Wärme und Gewächshaus gleichzeitig Leistung.</p>
+        </div>
+        <div class="weakness-list" id="weaknessList"></div>
+        <div class="event-log">
+          <div class="lab-section-head"><b data-i18n="events.title">Ereignisprotokoll</b><span data-i18n="events.cause">Ursache → Wirkung</span></div>
+          <div class="event-items" id="eventItems"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <script type="module">
+    import * as THREE from 'https://esm.sh/three@0.165.0';
+    import { OrbitControls } from 'https://esm.sh/three@0.165.0/examples/jsm/controls/OrbitControls.js';
+    import { RoundedBoxGeometry } from 'https://esm.sh/three@0.165.0/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+    const I18N = {
+      de:{
+        loading:'Planetensystem wird kalibriert','lab.open':'Kolonie-Organismus','top.sol':'Sol-Zeit','top.distance':'Entfernung','top.status':'Status','top.simulation':'SIMULATION',
+        'hero.kicker':'Planetare Intervention','hero.title':'Eine Welt in Zeitlupe.','hero.lede':'Erkunde Orte, Kolonien und denkbare Entwicklungsschritte. Der Regler visualisiert ein Szenario — keine Prognose.','hero.stage':'Terraforming-Index','hero.today':'Heute','hero.biosphere':'Biosphäre',
+        'sites.title':'Orbitale Ziele','sites.count':'04 ORTE','sites.note':'Geografische Positionen sind näherungsweise. Kepler Base ist ein narratives Szenario; die geologischen Orte sind real.','sites.enter':'Standort in 3D betreten','sites.enterBase':'Basis in 3D betreten','sites.enterPlace':'Ort in 3D betreten','controls.orbit':'Ziehen: drehen · Scrollen: zoomen · Markierung: fokussieren',
+        'surface.energy':'Energiepfad','surface.organism':'Organismus','surface.load':'Belastung','surface.impulse':'Systemimpuls','surface.openOrganism':'Organismus öffnen','surface.orbit':'Orbit','surface.guide':'Ziehen: 360° · Scrollen: Detailtiefe · leuchtende Flüsse: aktive Systeme','surface.local':'lokale 3D-Ebene','surface.copy.base':'Energie, Wasser, Sauerstoff, Nahrung und Crew-Daten fließen sichtbar zwischen den Modulen.','surface.copy.olympus':'Seismische Sensoren senden aktive Datenströme zur Forschungsstation am Calderarand.','surface.copy.valles':'Ein lokales Worldhouse verbindet Dachstruktur, Gewächshaus, Wasser und Habitat im Canyon.','surface.copy.south':'Bohrwerk, Eisförderung, Elektrolyse und Speicher bilden einen sichtbaren Polarkreislauf.',
+        'brief.header':'15 Sekunden · Lagebriefing','brief.why':'Warum:','brief.orient.kicker':'Standort · Orientierung','brief.orient.title':'{site} ist jetzt lokal','brief.orient.why':'Der Orbit zeigt Lage. Erst diese Detailstufe zeigt technische Abhängigkeiten und lokale Arbeit.','brief.flow.kicker':'Organismus · Kreislauf','brief.flow.title':'Die leuchtenden Punkte sind Stoffflüsse','brief.flow.text':'Gold führt Energie, Blau Wasser, Cyan Sauerstoff, Grün Nahrung und Violett Daten. Geschwindigkeit und Aussetzer folgen der Simulation.','brief.flow.why':'Eine Kolonie lebt nicht durch Gebäude, sondern durch ununterbrochene Flüsse zwischen ihnen.','brief.diag.kicker':'Diagnose · Aktuell','brief.diag.why':'Der Organismus färbt eine Abhängigkeit schon vor dem Ausfall – nicht erst, wenn der Vorrat leer ist.','brief.motion.kicker':'Animation · Ursache','brief.motion.title':'Jede sichtbare Bewegung hat eine Aufgabe','brief.motion.why':'Bewegung ist an Tagesphase, Licht, Energiezustand oder Wartungsbedarf gekoppelt und bleibt nicht bloße Dekoration.','brief.try.kicker':'Interaktion · Versuch','brief.try.title':'Jetzt kannst du das System provozieren','brief.try.text':'Sende einen Systemimpuls, ändere im Organismus Regolith, Recycling, Energieanteil oder Sturm und beobachte dieselbe Basis erneut.','brief.try.why':'Nur veränderte Bedingungen zeigen, welches System wirklich trägt und welches nur Reserve verbraucht.',
+        'motion.base':'Rover fährt nur in Arbeits- und Wartungsphasen. Solarflächen folgen dem Licht, Luftschleusen öffnen zyklisch und der Roboterarm bedient Außenmodule.','motion.olympus':'Radar und Sensorknoten scannen die Caldera. Ihre violetten Datenimpulse laufen zur Forschungsstation.','motion.valles':'Worldhouse, Gewächshaus und Habitate teilen Energie, Wasser und Luft. Die Dachhaut reagiert auf den simulierten Tagesstand.','motion.south':'Das Bohrwerk arbeitet nur während Arbeits- und Wartungsphasen. Wasserimpulse laufen zur Elektrolyse und in getrennte Speicher.',
+        'lab.title':'Ein Sol unter realem Systemdruck','lab.simulation':'Simulation','lab.phase':'Phase','lab.clock':'Sol / Uhr','lab.cycle':'Tageskreislauf','lab.crewline':'8 Personen · 24 h 39 m','config.title':'Realparameter','config.live':'verändert Risiken live','config.shield':'Regolith-Schutz','config.recycle':'Wasser-Rückgewinnung','config.nuclear':'Nuklearer Energieanteil','config.exercise':'Sport pro Person','config.delay':'Erde-Signalverzug','config.storm':'Staubsturm-Restdauer','priority.balanced':'Priorität: Balance','priority.survival':'Überleben','priority.maintenance':'Wartung','priority.health':'Crew-Gesundheit','speed.one':'Tempo ×1','speed.four':'Tempo ×4','speed.twelve':'Tempo ×12','sim.run':'Sol starten','sim.pause':'Pause','sim.reset':'Reset','organism.title':'Kolonie-Organismus','organism.calculating':'Flüsse werden berechnet','status.stable':'stabil','status.loaded':'belastet','status.critical':'kritisch','status.watch':'beobachten','resource.energy':'Batteriespeicher','resource.water':'Wasserpuffer','resource.oxygen':'O₂-Puffer','resource.food':'Nahrung','diagnosis.title':'Schwachstellen-Diagnose','diagnosis.subtitle':'Abhängigkeiten statt Romantik','diagnosis.risk':'Systemrisiko','events.title':'Ereignisprotokoll','events.cause':'Ursache → Wirkung','state.paused':'PAUSIERT','state.running':'LÄUFT','risk.high':'HOCH','risk.elevated':'ERHÖHT','risk.controlled':'KONTROLLIERT','risk.critical':'KRITISCH','state.active':'AKTIV','state.overloaded':'ÜBERLASTET','state.loaded':'BELASTET',
+        'phase.sleep.title':'Abgeschirmter Schlaf','phase.sleep.text':'Lava-Röhre oder Regolith. Luft, Wärme und CO₂-Filter laufen permanent.','phase.morning.title':'Hygiene & Planung','phase.morning.text':'Recyceltes Wasser, Hydroponik-Frühstück und Crew-Planung ohne Echtzeit-Erde.','phase.work.title':'Eis, Rover, Habitat','phase.work.text':'Wasser gewinnen, Sauerstoff erzeugen, Staub entfernen und Dichtungen prüfen.','phase.exercise.title':'Pflichtsport','phase.exercise.text':'Zwei Stunden Widerstand und Laufband gegen 0,38-g-Abbau.','phase.maintenance.title':'Gewächshaus & Wartung','phase.maintenance.text':'Pflanzen sichern Nahrung und Psyche. Perchlorat-Boden bleibt getrennt.','phase.evening.title':'Medizin & Freizeit','phase.evening.text':'Blutwerte, Systemcheck, lokaler Medienserver und Konfliktprävention.',
+        'phase.sleep.label':'SCHLAF','phase.morning.label':'MORGEN','phase.work.label':'AUSSENARBEIT','phase.exercise.label':'SPORT','phase.maintenance.label':'WARTUNG','phase.evening.label':'ABEND',
+        'era.0.title':'Geschützte Außenposten','era.0.text':'Lokale Dome und unterirdische Habitate. Die Marsatmosphäre bleibt unverändert lebensfeindlich.','era.1.title':'Tal-Worldhouses','era.1.text':'Begrenzte Regionen werden überdacht, erwärmt und mit geschlossenen Wasser- und Luftkreisläufen betrieben.','era.2.title':'Regionale Biosphären','era.2.text':'Mehrere Lebensräume verbinden sich. Grüntöne zeigen simulierte Feuchtezonen, nicht offene Atemluft.','era.3.title':'Spekulative Planetenphase','era.3.text':'Eine ferne Modellannahme mit dichterer Atmosphäre und stabilerem Oberflächenwasser — außerhalb heutiger Technik.',
+        'site.base.blurb':'Erste Dome über Eisreservoirs, geschützte Landwirtschaft und ein gelandetes Transportschiff als erweiterbares Habitat.','site.olympus.blurb':'Der größte Vulkan des Sonnensystems erhebt sich rund 22 Kilometer über seine Umgebung. Spektakulär — aber logistisch anspruchsvoll.','site.valles.blurb':'Ein gewaltiges Grabensystem und Kandidat für begrenzte Worldhouse-Konzepte: einzelne Täler schützen, statt sofort den ganzen Planeten umzubauen.','site.south.name':'Südpol CO₂ / Eis','site.south.blurb':'Wassereis und saisonales CO₂ sind wichtige Ressourcen. Selbst eine vollständige Freisetzung erzeugt jedoch keine erdähnliche Atmosphäre.','kind.colony':'Kolonie','kind.volcano':'Vulkan','kind.canyon':'Canyon','kind.ice':'Eis',
+        'diag.energy.title':'Energie ist der zentrale Engpass','diag.energy.text':'Ø {gen} kWh Erzeugung treffen auf {demand} kWh Bedarf pro Sol. Elektrolyse, Wärme und Gewächshaus hängen am selben Netz.','diag.storm.title':'Staub arbeitet gegen jedes Außensystem','diag.storm.text':'Noch {sols} Sols Sturm. Abrieb, Dichtungen, Radiatoren und Solarpanels verlieren gleichzeitig Reserve.','diag.water.title':'Der Wasserkreislauf verliert Substanz','diag.water.text':'Bei {recycle}% Rückgewinnung fehlen ohne zusätzliche Eisförderung {loss} Liter pro Sol.','diag.shield.title':'Zu wenig Masse über dem Schlafbereich','diag.shield.text':'{shield} m Regolith erhöhen die kumulative Strahlenlast. Der Schaden erscheint später als der Alarm.','diag.exercise.title':'0,38 g baut die Crew langsam ab','diag.exercise.text':'{hours} h Sport liegen unter dem Modellminimum. Knochen- und Muskelverlust sind ein Langzeitfehler.','diag.food.title':'Nahrung ist noch keine geschlossene Schleife','diag.food.text':'Das Gewächshaus ersetzt aktuell nur rund {share}% des täglichen Trockenmassenbedarfs. Pflanzen tragen zusätzlich die Psyche.','diag.delay.title':'Die Erde kann keinen Notfall fernsteuern','diag.delay.text':'{delay} Minuten einfache Signallaufzeit erzwingen lokale Entscheidungen, Ersatzteile und medizinische Autonomie.','diag.maintenance.title':'Wartungsrückstand breitet sich organisch aus','diag.maintenance.text':'Ein verschobener Filter- oder Dichtungswechsel belastet danach Luft, Energie, Gesundheit und Arbeitszeit.','diag.morale.title':'Mentale Reserve ist betriebliche Reserve','diag.morale.text':'Isolation und Dauerstress erhöhen Fehler, Konflikte und Ausfallzeit – obwohl alle technischen Anzeigen noch grün sein können.','diag.stable':'Die Kernkreisläufe sind innerhalb der gesetzten Parameter stabil.','summary':'{critical} kritisch · {warns} unter Beobachtung'
+      },
+      en:{
+        loading:'Calibrating planetary system','lab.open':'Colony organism','top.sol':'Sol time','top.distance':'Distance','top.status':'Status','top.simulation':'SIMULATION','hero.kicker':'Planetary intervention','hero.title':'A world in slow motion.','hero.lede':'Explore locations, colonies and possible development stages. The slider visualizes a scenario — not a forecast.','hero.stage':'Terraforming index','hero.today':'Today','hero.biosphere':'Biosphere','sites.title':'Orbital targets','sites.count':'04 SITES','sites.note':'Geographic positions are approximate. Kepler Base is narrative; the geological locations are real.','sites.enter':'Enter location in 3D','sites.enterBase':'Enter base in 3D','sites.enterPlace':'Enter site in 3D','controls.orbit':'Drag: rotate · Scroll: zoom · Marker: focus',
+        'surface.energy':'Energy path','surface.organism':'Organism','surface.load':'Load','surface.impulse':'System pulse','surface.openOrganism':'Open organism','surface.orbit':'Orbit','surface.guide':'Drag: 360° · Scroll: detail · glowing flows: active systems','surface.local':'local 3D layer','surface.copy.base':'Energy, water, oxygen, food and crew data flow visibly between modules.','surface.copy.olympus':'Seismic sensors send live data streams to the research station on the caldera rim.','surface.copy.valles':'A local worldhouse links roof, greenhouse, water and habitat inside the canyon.','surface.copy.south':'Drill, ice extraction, electrolysis and storage form a visible polar loop.','brief.header':'15 seconds · Site briefing','brief.why':'Why:','brief.orient.kicker':'Site · Orientation','brief.orient.title':'{site} is now local','brief.orient.why':'Orbit shows position. Only this detail level reveals technical dependencies and local work.','brief.flow.kicker':'Organism · Cycle','brief.flow.title':'The glowing points are material flows','brief.flow.text':'Gold carries energy, blue water, cyan oxygen, green food and violet data. Speed and interruptions follow the simulation.','brief.flow.why':'A colony lives through uninterrupted flows between buildings, not through buildings alone.','brief.diag.kicker':'Diagnosis · Current','brief.diag.why':'The organism marks a dependency before failure — not only when a reserve is empty.','brief.motion.kicker':'Animation · Cause','brief.motion.title':'Every visible motion has a job','brief.motion.why':'Motion is tied to the daily phase, light, energy or maintenance demand and is not mere decoration.','brief.try.kicker':'Interaction · Test','brief.try.title':'Now provoke the system','brief.try.text':'Send a system pulse, change shielding, recycling, energy mix or storm duration, then inspect the same base again.','brief.try.why':'Only changed conditions reveal which system carries the colony and which merely consumes reserve.','motion.base':'The rover moves only during work and maintenance. Solar arrays track light, airlocks cycle and the robot arm services exterior modules.','motion.olympus':'Radar and sensor nodes scan the caldera. Violet data pulses travel to the research station.','motion.valles':'Worldhouse, greenhouse and habitats share energy, water and air. The roof skin reacts to simulated daylight.','motion.south':'The drill runs only during work and maintenance. Water pulses then move to electrolysis and separate storage.',
+        'lab.title':'One sol under real system pressure','lab.simulation':'Simulation','lab.phase':'Phase','lab.clock':'Sol / clock','lab.cycle':'Daily cycle','lab.crewline':'8 people · 24 h 39 m','config.title':'Real parameters','config.live':'changes risk live','config.shield':'Regolith shielding','config.recycle':'Water recovery','config.nuclear':'Nuclear energy share','config.exercise':'Exercise per person','config.delay':'Earth signal delay','config.storm':'Dust storm remaining','priority.balanced':'Priority: Balance','priority.survival':'Survival','priority.maintenance':'Maintenance','priority.health':'Crew health','speed.one':'Speed ×1','speed.four':'Speed ×4','speed.twelve':'Speed ×12','sim.run':'Start sol','sim.pause':'Pause','sim.reset':'Reset','organism.title':'Colony organism','organism.calculating':'Calculating flows','status.stable':'stable','status.loaded':'strained','status.critical':'critical','status.watch':'watch','resource.energy':'Battery storage','resource.water':'Water reserve','resource.oxygen':'O₂ reserve','resource.food':'Food','diagnosis.title':'Weak-point diagnosis','diagnosis.subtitle':'Dependencies, not romance','diagnosis.risk':'System risk','events.title':'Event log','events.cause':'Cause → effect','state.paused':'PAUSED','state.running':'RUNNING','risk.high':'HIGH','risk.elevated':'ELEVATED','risk.controlled':'CONTROLLED','risk.critical':'CRITICAL','state.active':'ACTIVE','state.overloaded':'OVERLOADED','state.loaded':'STRAINED',
+        'phase.sleep.title':'Shielded sleep','phase.sleep.text':'Lava tube or regolith. Air, heat and CO₂ filters run continuously.','phase.morning.title':'Hygiene & planning','phase.morning.text':'Recycled water, hydroponic breakfast and crew planning without real-time Earth.','phase.work.title':'Ice, rover, habitat','phase.work.text':'Extract water, make oxygen, clear dust and inspect seals.','phase.exercise.title':'Mandatory exercise','phase.exercise.text':'Two hours of resistance and treadmill work against 0.38-g decline.','phase.maintenance.title':'Greenhouse & maintenance','phase.maintenance.text':'Plants support food and morale. Perchlorate soil stays isolated.','phase.evening.title':'Medicine & downtime','phase.evening.text':'Bloodwork, system checks, local media and conflict prevention.','phase.sleep.label':'SLEEP','phase.morning.label':'MORNING','phase.work.label':'FIELD WORK','phase.exercise.label':'EXERCISE','phase.maintenance.label':'MAINTENANCE','phase.evening.label':'EVENING',
+        'era.0.title':'Shielded outposts','era.0.text':'Local domes and underground habitats. The Martian atmosphere remains lethal.','era.1.title':'Valley worldhouses','era.1.text':'Limited regions are roofed, heated and run with closed water and air loops.','era.2.title':'Regional biospheres','era.2.text':'Habitats connect. Green zones show simulated moisture, not open breathable air.','era.3.title':'Speculative planetary phase','era.3.text':'A distant assumption with denser air and more stable surface water — beyond current technology.','site.base.blurb':'First domes above ice reserves, shielded agriculture and a landed transport craft used as an expandable habitat.','site.olympus.blurb':'The Solar System’s largest volcano rises about 22 km above its surroundings. Spectacular — and logistically difficult.','site.valles.blurb':'A vast canyon system and candidate for limited worldhouses: protect individual valleys before attempting a whole planet.','site.south.name':'South pole CO₂ / ice','site.south.blurb':'Water ice and seasonal CO₂ are useful resources. Even full release would not create an Earth-like atmosphere.','kind.colony':'colony','kind.volcano':'volcano','kind.canyon':'canyon','kind.ice':'ice',
+        'diag.energy.title':'Energy is the central bottleneck','diag.energy.text':'Average generation of {gen} kWh meets {demand} kWh demand per sol. Electrolysis, heat and greenhouse share one grid.','diag.storm.title':'Dust attacks every exterior system','diag.storm.text':'{sols} sols of storm remain. Abrasion, seals, radiators and solar arrays lose reserve together.','diag.water.title':'The water loop is losing mass','diag.water.text':'At {recycle}% recovery, {loss} liters per sol are missing without extra ice extraction.','diag.shield.title':'Too little mass above the sleeping area','diag.shield.text':'{shield} m of regolith increases cumulative radiation exposure. Damage appears later than the alarm.','diag.exercise.title':'0.38 g slowly deconditions the crew','diag.exercise.text':'{hours} h of exercise is below the model minimum. Bone and muscle loss are long-term failures.','diag.food.title':'Food is not yet a closed loop','diag.food.text':'The greenhouse replaces only about {share}% of daily dry-mass demand. Plants also support morale.','diag.delay.title':'Earth cannot remote-control an emergency','diag.delay.text':'A {delay}-minute one-way delay requires local decisions, spares and medical autonomy.','diag.maintenance.title':'Maintenance debt spreads organically','diag.maintenance.text':'A delayed filter or seal change then burdens air, energy, health and working time.','diag.morale.title':'Mental reserve is operating reserve','diag.morale.text':'Isolation and chronic stress increase errors, conflict and downtime even while technical indicators remain green.','diag.stable':'Core loops are stable within the selected parameters.','summary':'{critical} critical · {warns} under observation'
+      },
+      fr:{
+        loading:'Calibration du système planétaire','lab.open':'Organisme de la colonie','top.sol':'Heure du sol','top.distance':'Distance','top.status':'État','hero.kicker':'Intervention planétaire','hero.title':'Un monde au ralenti.','hero.lede':'Explorez les sites, les colonies et les étapes possibles. Le curseur illustre un scénario — pas une prévision.','hero.stage':'Indice de terraformation','hero.today':"Aujourd’hui",'hero.biosphere':'Biosphère','sites.title':'Cibles orbitales','sites.count':'04 SITES','sites.note':'Les positions sont approximatives. Kepler Base est narrative ; les sites géologiques sont réels.','sites.enterBase':'Entrer dans la base en 3D','sites.enterPlace':'Entrer sur le site en 3D','controls.orbit':'Glisser : tourner · Molette : zoomer · Repère : cibler','surface.energy':'Flux énergétique','surface.organism':'Organisme','surface.load':'Charge','surface.impulse':'Impulsion système','surface.openOrganism':"Ouvrir l’organisme",'surface.orbit':'Orbite','surface.guide':'Glisser : 360° · Molette : détail · flux lumineux : systèmes actifs','surface.local':'couche 3D locale','surface.copy.base':'Énergie, eau, oxygène, nourriture et données circulent entre les modules.','surface.copy.olympus':'Les capteurs sismiques transmettent leurs données à la station du bord de la caldeira.','surface.copy.valles':'Un worldhouse local relie toiture, serre, eau et habitat dans le canyon.','surface.copy.south':'Forage, extraction de glace, électrolyse et stockage forment une boucle polaire.','brief.header':'15 secondes · Briefing du site','brief.why':'Pourquoi :','brief.orient.kicker':'Site · Orientation','brief.orient.title':'{site} passe en vue locale','brief.orient.why':'L’orbite situe le lieu ; ce niveau révèle le travail et les dépendances techniques.','brief.flow.kicker':'Organisme · Cycle','brief.flow.title':'Les points lumineux sont des flux de matière','brief.flow.text':'Or : énergie, bleu : eau, cyan : oxygène, vert : nourriture, violet : données. Le rythme suit la simulation.','brief.flow.why':'Une colonie vit par ses flux continus, pas seulement par ses bâtiments.','brief.diag.kicker':'Diagnostic · Actuel','brief.diag.why':'Le réseau signale une dépendance avant la panne.','brief.motion.kicker':'Animation · Cause','brief.motion.title':'Chaque mouvement visible a une fonction','brief.motion.why':'Le mouvement dépend de la phase, de la lumière, de l’énergie ou de la maintenance.','brief.try.kicker':'Interaction · Test','brief.try.title':'Provoquez maintenant le système','brief.try.text':'Envoyez une impulsion et modifiez blindage, recyclage, énergie ou tempête.','brief.try.why':'Changer les conditions révèle les systèmes porteurs et les réserves consommées.','lab.title':'Un sol sous pression réelle','lab.simulation':'Simulation','lab.phase':'Phase','lab.clock':'Sol / heure','lab.cycle':'Cycle quotidien','lab.crewline':'8 personnes · 24 h 39 m','config.title':'Paramètres réels','config.live':'modifient le risque','config.shield':'Blindage régolithe','config.recycle':'Récupération d’eau','config.nuclear':'Part nucléaire','config.exercise':'Sport par personne','config.delay':'Délai Terre','config.storm':'Tempête restante','priority.balanced':'Priorité : équilibre','priority.survival':'Survie','priority.maintenance':'Maintenance','priority.health':'Santé équipage','speed.one':'Vitesse ×1','speed.four':'Vitesse ×4','speed.twelve':'Vitesse ×12','sim.run':'Démarrer le sol','sim.pause':'Pause','organism.title':'Organisme de la colonie','status.stable':'stable','status.loaded':'sous charge','status.critical':'critique','status.watch':'surveiller','resource.energy':'Batteries','resource.water':'Réserve d’eau','resource.oxygen':'Réserve O₂','resource.food':'Nourriture','diagnosis.title':'Diagnostic des faiblesses','diagnosis.subtitle':'Dépendances, pas romance','diagnosis.risk':'Risque système','events.title':'Journal des événements','events.cause':'Cause → effet','state.paused':'PAUSE','state.running':'EN COURS','risk.high':'ÉLEVÉ','risk.elevated':'ACCRU','risk.controlled':'MAÎTRISÉ','risk.critical':'CRITIQUE','state.active':'ACTIF','state.overloaded':'SURCHARGE','state.loaded':'SOUS CHARGE','phase.sleep.title':'Sommeil protégé','phase.morning.title':'Hygiène et planification','phase.work.title':'Glace, rover, habitat','phase.exercise.title':'Sport obligatoire','phase.maintenance.title':'Serre et maintenance','phase.evening.title':'Médecine et loisirs','phase.sleep.label':'SOMMEIL','phase.morning.label':'MATIN','phase.work.label':'TRAVAIL EXT.','phase.exercise.label':'SPORT','phase.maintenance.label':'MAINTENANCE','phase.evening.label':'SOIR','era.0.title':'Avant-postes protégés','era.1.title':'Worldhouses de vallée','era.2.title':'Biosphères régionales','era.3.title':'Phase planétaire spéculative','site.south.name':'Pôle sud CO₂ / glace','kind.colony':'colonie','kind.volcano':'volcan','kind.canyon':'canyon','kind.ice':'glace','summary':'{critical} critiques · {warns} à surveiller'
+      },
+      tr:{
+        loading:'Gezegen sistemi kalibre ediliyor','lab.open':'Koloni organizması','top.sol':'Sol zamanı','top.distance':'Mesafe','top.status':'Durum','hero.kicker':'Gezegensel müdahale','hero.title':'Yavaş çekimde bir dünya.','hero.lede':'Konumları, kolonileri ve olası gelişim aşamalarını keşfedin. Kaydırıcı bir senaryodur — tahmin değildir.','hero.stage':'Terraforming indeksi','hero.today':'Bugün','hero.biosphere':'Biyosfer','sites.title':'Yörünge hedefleri','sites.count':'04 KONUM','sites.note':'Konumlar yaklaşıktır. Kepler Base kurgusaldır; jeolojik alanlar gerçektir.','sites.enterBase':'Üssü 3B aç','sites.enterPlace':'Konumu 3B aç','controls.orbit':'Sürükle: döndür · Kaydır: yakınlaştır · İşaret: odaklan','surface.energy':'Enerji hattı','surface.organism':'Organizma','surface.load':'Yük','surface.impulse':'Sistem darbesi','surface.openOrganism':'Organizmayı aç','surface.orbit':'Yörünge','surface.guide':'Sürükle: 360° · Kaydır: ayrıntı · ışıklı akışlar: aktif sistemler','surface.local':'yerel 3B katman','surface.copy.base':'Enerji, su, oksijen, gıda ve mürettebat verileri modüller arasında görünür biçimde akar.','surface.copy.olympus':'Sismik sensörler kaldera kenarındaki istasyona canlı veri yollar.','surface.copy.valles':'Yerel worldhouse çatı, sera, su ve yaşam alanını kanyonda birleştirir.','surface.copy.south':'Sondaj, buz çıkarma, elektroliz ve depolama görünür bir kutup döngüsü oluşturur.','brief.header':'15 saniye · Konum özeti','brief.why':'Neden:','brief.orient.kicker':'Konum · Yönelim','brief.orient.title':'{site} artık yerel görünümde','brief.orient.why':'Yörünge konumu gösterir; bu ayrıntı seviyesi teknik bağımlılıkları gösterir.','brief.flow.kicker':'Organizma · Döngü','brief.flow.title':'Işıklı noktalar madde akışlarıdır','brief.flow.text':'Altın enerji, mavi su, camgöbeği oksijen, yeşil gıda, mor veri taşır. Hız simülasyonu izler.','brief.flow.why':'Koloni binalarla değil, aralarındaki kesintisiz akışlarla yaşar.','brief.diag.kicker':'Tanı · Güncel','brief.diag.why':'Organizma bağımlılığı rezerv boşalmadan önce işaretler.','brief.motion.kicker':'Animasyon · Neden','brief.motion.title':'Her görünür hareketin bir görevi var','brief.motion.why':'Hareket gün evresi, ışık, enerji veya bakım ihtiyacına bağlıdır.','brief.try.kicker':'Etkileşim · Test','brief.try.title':'Şimdi sistemi zorlayın','brief.try.text':'Darbe gönderin; koruma, geri dönüşüm, enerji veya fırtınayı değiştirin.','brief.try.why':'Değişen koşullar taşıyıcı sistemi ve tüketilen rezervi gösterir.','lab.title':'Gerçek sistem baskısı altında bir sol','lab.simulation':'Simülasyon','lab.phase':'Evre','lab.clock':'Sol / saat','lab.cycle':'Günlük döngü','lab.crewline':'8 kişi · 24 sa 39 dk','config.title':'Gerçek parametreler','config.live':'riski anlık değiştirir','config.shield':'Regolit koruması','config.recycle':'Su geri kazanımı','config.nuclear':'Nükleer enerji payı','config.exercise':'Kişi başı egzersiz','config.delay':'Dünya sinyal gecikmesi','config.storm':'Kalan toz fırtınası','priority.balanced':'Öncelik: Denge','priority.survival':'Hayatta kalma','priority.maintenance':'Bakım','priority.health':'Mürettebat sağlığı','speed.one':'Hız ×1','speed.four':'Hız ×4','speed.twelve':'Hız ×12','sim.run':'Solu başlat','sim.pause':'Duraklat','organism.title':'Koloni organizması','status.stable':'kararlı','status.loaded':'yük altında','status.critical':'kritik','status.watch':'izle','resource.energy':'Batarya','resource.water':'Su rezervi','resource.oxygen':'O₂ rezervi','resource.food':'Gıda','diagnosis.title':'Zayıf nokta tanısı','diagnosis.subtitle':'Romantizm değil, bağımlılıklar','diagnosis.risk':'Sistem riski','events.title':'Olay günlüğü','events.cause':'Neden → sonuç','state.paused':'DURAKLATILDI','state.running':'ÇALIŞIYOR','risk.high':'YÜKSEK','risk.elevated':'ARTMIŞ','risk.controlled':'KONTROLLÜ','risk.critical':'KRİTİK','state.active':'AKTİF','state.overloaded':'AŞIRI YÜK','state.loaded':'YÜK ALTINDA','phase.sleep.title':'Korumalı uyku','phase.morning.title':'Hijyen ve planlama','phase.work.title':'Buz, rover, habitat','phase.exercise.title':'Zorunlu egzersiz','phase.maintenance.title':'Sera ve bakım','phase.evening.title':'Tıp ve boş zaman','phase.sleep.label':'UYKU','phase.morning.label':'SABAH','phase.work.label':'DIŞ GÖREV','phase.exercise.label':'SPOR','phase.maintenance.label':'BAKIM','phase.evening.label':'AKŞAM','era.0.title':'Korumalı ileri üsler','era.1.title':'Vadi worldhouse’ları','era.2.title':'Bölgesel biyosferler','era.3.title':'Spekülatif gezegen evresi','site.south.name':'Güney kutbu CO₂ / buz','kind.colony':'koloni','kind.volcano':'volkan','kind.canyon':'kanyon','kind.ice':'buz','summary':'{critical} kritik · {warns} izleniyor'
+      },
+      es:{
+        loading:'Calibrando el sistema planetario','lab.open':'Organismo colonial','top.sol':'Hora del sol','top.distance':'Distancia','top.status':'Estado','hero.kicker':'Intervención planetaria','hero.title':'Un mundo a cámara lenta.','hero.lede':'Explora lugares, colonias y etapas posibles. El control muestra un escenario — no un pronóstico.','hero.stage':'Índice de terraformación','hero.today':'Hoy','hero.biosphere':'Biosfera','sites.title':'Objetivos orbitales','sites.count':'04 SITIOS','sites.note':'Las posiciones son aproximadas. Kepler Base es narrativa; los lugares geológicos son reales.','sites.enterBase':'Entrar en la base 3D','sites.enterPlace':'Entrar en el sitio 3D','controls.orbit':'Arrastrar: girar · Rueda: zoom · Marca: enfocar','surface.energy':'Ruta de energía','surface.organism':'Organismo','surface.load':'Carga','surface.impulse':'Impulso del sistema','surface.openOrganism':'Abrir organismo','surface.orbit':'Órbita','surface.guide':'Arrastrar: 360° · Rueda: detalle · flujos brillantes: sistemas activos','surface.local':'capa 3D local','surface.copy.base':'Energía, agua, oxígeno, comida y datos fluyen visiblemente entre módulos.','surface.copy.olympus':'Los sensores sísmicos envían datos a la estación del borde de la caldera.','surface.copy.valles':'Un worldhouse local conecta techo, invernadero, agua y hábitat en el cañón.','surface.copy.south':'Perforación, extracción de hielo, electrólisis y almacenamiento forman un ciclo polar.','brief.header':'15 segundos · Informe del sitio','brief.why':'Por qué:','brief.orient.kicker':'Sitio · Orientación','brief.orient.title':'{site} ahora está en vista local','brief.orient.why':'La órbita muestra la posición; este detalle revela dependencias técnicas.','brief.flow.kicker':'Organismo · Ciclo','brief.flow.title':'Los puntos brillantes son flujos de materia','brief.flow.text':'Dorado: energía, azul: agua, cian: oxígeno, verde: alimento, violeta: datos. El ritmo sigue la simulación.','brief.flow.why':'Una colonia vive por flujos continuos, no solo por edificios.','brief.diag.kicker':'Diagnóstico · Actual','brief.diag.why':'El organismo marca una dependencia antes del fallo.','brief.motion.kicker':'Animación · Causa','brief.motion.title':'Cada movimiento visible cumple una función','brief.motion.why':'El movimiento responde a la fase, la luz, la energía o el mantenimiento.','brief.try.kicker':'Interacción · Prueba','brief.try.title':'Ahora provoca el sistema','brief.try.text':'Envía un impulso y cambia blindaje, reciclaje, energía o tormenta.','brief.try.why':'Cambiar las condiciones revela qué sistema sostiene la colonia.','lab.title':'Un sol bajo presión real','lab.simulation':'Simulación','lab.phase':'Fase','lab.clock':'Sol / hora','lab.cycle':'Ciclo diario','lab.crewline':'8 personas · 24 h 39 m','config.title':'Parámetros reales','config.live':'cambian el riesgo','config.shield':'Blindaje de regolito','config.recycle':'Recuperación de agua','config.nuclear':'Fracción nuclear','config.exercise':'Ejercicio por persona','config.delay':'Retardo con la Tierra','config.storm':'Tormenta restante','priority.balanced':'Prioridad: Equilibrio','priority.survival':'Supervivencia','priority.maintenance':'Mantenimiento','priority.health':'Salud de tripulación','speed.one':'Velocidad ×1','speed.four':'Velocidad ×4','speed.twelve':'Velocidad ×12','sim.run':'Iniciar sol','sim.pause':'Pausa','organism.title':'Organismo colonial','status.stable':'estable','status.loaded':'cargado','status.critical':'crítico','status.watch':'vigilar','resource.energy':'Baterías','resource.water':'Reserva de agua','resource.oxygen':'Reserva de O₂','resource.food':'Alimentos','diagnosis.title':'Diagnóstico de debilidades','diagnosis.subtitle':'Dependencias, no romanticismo','diagnosis.risk':'Riesgo del sistema','events.title':'Registro de eventos','events.cause':'Causa → efecto','state.paused':'PAUSADO','state.running':'ACTIVO','risk.high':'ALTO','risk.elevated':'ELEVADO','risk.controlled':'CONTROLADO','risk.critical':'CRÍTICO','state.active':'ACTIVO','state.overloaded':'SOBRECARGADO','state.loaded':'CARGADO','phase.sleep.title':'Sueño protegido','phase.morning.title':'Higiene y planificación','phase.work.title':'Hielo, rover, hábitat','phase.exercise.title':'Ejercicio obligatorio','phase.maintenance.title':'Invernadero y mantenimiento','phase.evening.title':'Medicina y ocio','phase.sleep.label':'SUEÑO','phase.morning.label':'MAÑANA','phase.work.label':'TRABAJO EXT.','phase.exercise.label':'EJERCICIO','phase.maintenance.label':'MANTENIMIENTO','phase.evening.label':'TARDE','era.0.title':'Puestos protegidos','era.1.title':'Worldhouses de valle','era.2.title':'Biosferas regionales','era.3.title':'Fase planetaria especulativa','site.south.name':'Polo sur CO₂ / hielo','kind.colony':'colonia','kind.volcano':'volcán','kind.canyon':'cañón','kind.ice':'hielo','summary':'{critical} críticos · {warns} en observación'
+      }
+    };
+    Object.assign(I18N.de,{'network.energy':'ENERGIE','network.water':'WASSER','network.oxygen':'SAUERSTOFF','network.food':'NAHRUNG','network.habitat':'HABITAT','network.crew':'CREW','network.health':'KÖRPER','network.morale':'PSYCHE','network.maintenance':'WARTUNG','network.comms':'ERDE-LINK'});
+    Object.assign(I18N.en,{'network.energy':'ENERGY','network.water':'WATER','network.oxygen':'OXYGEN','network.food':'FOOD','network.habitat':'HABITAT','network.crew':'CREW','network.health':'BODY','network.morale':'MORALE','network.maintenance':'MAINTENANCE','network.comms':'EARTH LINK'});
+    Object.assign(I18N.fr,{
+      'sites.enter':'Entrer sur le site en 3D','top.simulation':'SIMULATION','sim.reset':'Réinitialiser','organism.calculating':'Calcul des flux','network.energy':'ÉNERGIE','network.water':'EAU','network.oxygen':'OXYGÈNE','network.food':'NOURRITURE','network.habitat':'HABITAT','network.crew':'ÉQUIPAGE','network.health':'CORPS','network.morale':'MORAL','network.maintenance':'MAINTENANCE','network.comms':'LIEN TERRE',
+      'phase.sleep.text':'Tube de lave ou régolithe. Air, chaleur et filtres CO₂ fonctionnent en continu.','phase.morning.text':'Eau recyclée, petit-déjeuner hydroponique et planification sans Terre en direct.','phase.work.text':'Extraire l’eau, produire l’oxygène, retirer la poussière et inspecter les joints.','phase.exercise.text':'Deux heures de résistance et de tapis roulant contre les effets de 0,38 g.','phase.maintenance.text':'Les plantes soutiennent nourriture et moral. Le sol au perchlorate reste isolé.','phase.evening.text':'Analyses sanguines, contrôle système, médias locaux et prévention des conflits.',
+      'era.0.text':'Dômes locaux et habitats souterrains. L’atmosphère martienne reste mortelle.','era.1.text':'Des régions limitées sont couvertes, chauffées et exploitées en circuits fermés.','era.2.text':'Les habitats se relient. Le vert indique une humidité simulée, pas un air respirable.','era.3.text':'Hypothèse lointaine avec atmosphère plus dense et eau de surface plus stable — hors de portée actuelle.','site.base.blurb':'Premiers dômes au-dessus de réserves de glace, agriculture protégée et véhicule de transport posé comme habitat extensible.','site.olympus.blurb':'Le plus grand volcan du Système solaire s’élève d’environ 22 km. Spectaculaire — mais difficile à ravitailler.','site.valles.blurb':'Un immense réseau de canyons, candidat à des worldhouses limités : protéger une vallée avant toute la planète.','site.south.blurb':'La glace d’eau et le CO₂ saisonnier sont utiles. Même leur libération totale ne créerait pas une atmosphère terrestre.','motion.base':'Le rover roule pendant le travail et la maintenance. Les panneaux suivent la lumière, les sas cyclent et le bras robotique entretient les modules.','motion.olympus':'Radar et capteurs balayent la caldeira ; les impulsions violettes rejoignent la station.','motion.valles':'Worldhouse, serre et habitats partagent énergie, eau et air. La toiture réagit à la lumière simulée.','motion.south':'Le forage fonctionne pendant le travail et la maintenance. L’eau va ensuite vers l’électrolyse et les réservoirs.',
+      'diag.energy.title':'L’énergie est le goulot central','diag.energy.text':'{gen} kWh produits en moyenne rencontrent {demand} kWh de demande par sol. Électrolyse, chaleur et serre partagent le même réseau.','diag.storm.title':'La poussière attaque tous les systèmes extérieurs','diag.storm.text':'Encore {sols} sols de tempête. Abrasion, joints, radiateurs et panneaux perdent leurs réserves ensemble.','diag.water.title':'Le circuit d’eau perd de la masse','diag.water.text':'À {recycle}% de récupération, il manque {loss} litres par sol sans extraction de glace supplémentaire.','diag.shield.title':'Trop peu de masse au-dessus du dortoir','diag.shield.text':'{shield} m de régolithe augmentent l’exposition cumulée. Les dommages arrivent après l’alarme.','diag.exercise.title':'0,38 g affaiblit lentement l’équipage','diag.exercise.text':'{hours} h de sport restent sous le minimum du modèle. Os et muscles se dégradent à long terme.','diag.food.title':'La nourriture n’est pas encore en boucle fermée','diag.food.text':'La serre ne remplace qu’environ {share}% de la masse sèche quotidienne et soutient aussi le moral.','diag.delay.title':'La Terre ne peut pas télécommander une urgence','diag.delay.text':'{delay} minutes aller simple imposent décisions locales, pièces et autonomie médicale.','diag.maintenance.title':'La dette de maintenance se propage','diag.maintenance.text':'Un filtre ou joint retardé surcharge ensuite air, énergie, santé et temps de travail.','diag.morale.title':'La réserve mentale est une réserve opérationnelle','diag.morale.text':'Isolement et stress augmentent erreurs, conflits et arrêts malgré des voyants techniques encore verts.','diag.stable':'Les boucles vitales restent stables avec les paramètres choisis.'
+    });
+    Object.assign(I18N.tr,{
+      'sites.enter':'Konumu 3B aç','top.simulation':'SİMÜLASYON','sim.reset':'Sıfırla','organism.calculating':'Akışlar hesaplanıyor','network.energy':'ENERJİ','network.water':'SU','network.oxygen':'OKSİJEN','network.food':'GIDA','network.habitat':'HABİTAT','network.crew':'EKİP','network.health':'BEDEN','network.morale':'MORAL','network.maintenance':'BAKIM','network.comms':'DÜNYA BAĞI',
+      'phase.sleep.text':'Lav tüpü veya regolit. Hava, ısı ve CO₂ filtreleri sürekli çalışır.','phase.morning.text':'Geri dönüştürülmüş su, hidroponik kahvaltı ve gerçek zamanlı Dünya olmadan planlama.','phase.work.text':'Su çıkar, oksijen üret, tozu temizle ve contaları denetle.','phase.exercise.text':'0,38 g kaybına karşı iki saat direnç ve koşu bandı.','phase.maintenance.text':'Bitkiler gıda ve morali destekler. Perkloratlı toprak ayrı kalır.','phase.evening.text':'Kan testleri, sistem kontrolü, yerel medya ve çatışma önleme.','era.0.text':'Yerel kubbeler ve yeraltı habitatları. Mars atmosferi ölümcül kalır.','era.1.text':'Sınırlı bölgeler örtülür, ısıtılır ve kapalı su-hava döngüleriyle işletilir.','era.2.text':'Habitatlar bağlanır. Yeşil alanlar nem simülasyonudur, solunabilir açık hava değildir.','era.3.text':'Daha yoğun atmosfer ve daha kararlı yüzey suyu varsayımı — bugünkü teknolojinin ötesinde.','site.base.blurb':'Buz rezervleri üzerinde ilk kubbeler, korumalı tarım ve genişletilebilir habitat olarak kullanılan iniş aracı.','site.olympus.blurb':'Güneş Sistemi’nin en büyük volkanı çevresinden yaklaşık 22 km yükselir. Görkemli — ancak lojistiği zordur.','site.valles.blurb':'Dev bir kanyon ağı ve sınırlı worldhouse adayı: tüm gezegenden önce tek tek vadileri korumak.','site.south.blurb':'Su buzu ve mevsimsel CO₂ yararlı kaynaklardır. Tümü salınsa bile Dünya benzeri atmosfer oluşmaz.','motion.base':'Rover yalnızca çalışma ve bakım sırasında hareket eder. Paneller ışığı izler, hava kilitleri döngü yapar ve robot kol dış modülleri işler.','motion.olympus':'Radar ve sensörler kalderayı tarar; mor veri darbeleri istasyona gider.','motion.valles':'Worldhouse, sera ve habitatlar enerji, su ve havayı paylaşır. Çatı gün ışığına tepki verir.','motion.south':'Sondaj çalışma ve bakım sırasında işler. Su ardından elektrolize ve ayrı depolara gider.',
+      'diag.energy.title':'Enerji temel darboğazdır','diag.energy.text':'Sol başına ortalama {gen} kWh üretim, {demand} kWh taleple karşılaşır. Elektroliz, ısı ve sera aynı şebekeye bağlıdır.','diag.storm.title':'Toz tüm dış sistemlere saldırır','diag.storm.text':'Fırtınanın {sols} solu kaldı. Aşınma, contalar, radyatörler ve güneş panelleri birlikte rezerv kaybeder.','diag.water.title':'Su döngüsü kütle kaybediyor','diag.water.text':'%{recycle} geri kazanımda ek buz çıkarılmazsa sol başına {loss} litre eksilir.','diag.shield.title':'Uyku alanının üzerinde çok az kütle var','diag.shield.text':'{shield} m regolit birikimli radyasyonu artırır. Hasar alarmdan sonra görünür.','diag.exercise.title':'0,38 g ekibi yavaşça zayıflatır','diag.exercise.text':'{hours} saat egzersiz model minimumunun altındadır. Kemik ve kas kaybı uzun vadeli arızadır.','diag.food.title':'Gıda henüz kapalı döngü değil','diag.food.text':'Sera günlük kuru kütle ihtiyacının yaklaşık %{share} kadarını karşılar ve morali de destekler.','diag.delay.title':'Dünya acil durumu uzaktan yönetemez','diag.delay.text':'Tek yön {delay} dakika gecikme yerel karar, yedek parça ve tıbbi özerklik gerektirir.','diag.maintenance.title':'Bakım borcu organik biçimde yayılır','diag.maintenance.text':'Geciken filtre veya conta hava, enerji, sağlık ve çalışma zamanını birlikte etkiler.','diag.morale.title':'Zihinsel rezerv işletme rezervidir','diag.morale.text':'Teknik göstergeler yeşilken bile izolasyon ve stres hata, çatışma ve kesintiyi artırır.','diag.stable':'Ana döngüler seçilen parametrelerde kararlı.'
+    });
+    Object.assign(I18N.es,{
+      'sites.enter':'Entrar en el sitio 3D','top.simulation':'SIMULACIÓN','sim.reset':'Reiniciar','organism.calculating':'Calculando flujos','network.energy':'ENERGÍA','network.water':'AGUA','network.oxygen':'OXÍGENO','network.food':'COMIDA','network.habitat':'HÁBITAT','network.crew':'TRIPULACIÓN','network.health':'CUERPO','network.morale':'MORAL','network.maintenance':'MANTENIMIENTO','network.comms':'ENLACE TIERRA',
+      'phase.sleep.text':'Tubo de lava o regolito. Aire, calor y filtros de CO₂ funcionan siempre.','phase.morning.text':'Agua reciclada, desayuno hidropónico y planificación sin Tierra en tiempo real.','phase.work.text':'Extraer agua, producir oxígeno, limpiar polvo y revisar sellos.','phase.exercise.text':'Dos horas de resistencia y cinta contra el deterioro en 0,38 g.','phase.maintenance.text':'Las plantas sostienen comida y moral. El suelo con perclorato queda aislado.','phase.evening.text':'Análisis de sangre, revisión de sistemas, medios locales y prevención de conflictos.','era.0.text':'Cúpulas locales y hábitats subterráneos. La atmósfera marciana sigue siendo letal.','era.1.text':'Regiones limitadas se cubren, calientan y operan con ciclos cerrados.','era.2.text':'Los hábitats se conectan. El verde indica humedad simulada, no aire respirable.','era.3.text':'Una hipótesis lejana con aire más denso y agua superficial estable — fuera de la tecnología actual.','site.base.blurb':'Primeras cúpulas sobre reservas de hielo, agricultura protegida y una nave aterrizada como hábitat ampliable.','site.olympus.blurb':'El mayor volcán del Sistema Solar se eleva unos 22 km. Espectacular — y logísticamente difícil.','site.valles.blurb':'Un enorme sistema de cañones y candidato a worldhouses limitados: proteger valles antes que todo el planeta.','site.south.blurb':'El hielo de agua y el CO₂ estacional son recursos útiles. Ni su liberación total crearía una atmósfera terrestre.','motion.base':'El rover se mueve durante trabajo y mantenimiento. Los paneles siguen la luz, las esclusas ciclan y el brazo atiende módulos.','motion.olympus':'Radar y sensores exploran la caldera; los pulsos violetas llegan a la estación.','motion.valles':'Worldhouse, invernadero y hábitats comparten energía, agua y aire. El techo responde a la luz simulada.','motion.south':'La perforadora trabaja durante trabajo y mantenimiento. El agua pasa a electrólisis y depósitos separados.',
+      'diag.energy.title':'La energía es el cuello de botella central','diag.energy.text':'Una media de {gen} kWh producidos afronta {demand} kWh de demanda por sol. Electrólisis, calor e invernadero comparten red.','diag.storm.title':'El polvo ataca todos los sistemas exteriores','diag.storm.text':'Quedan {sols} soles de tormenta. Abrasión, sellos, radiadores y paneles pierden reserva juntos.','diag.water.title':'El ciclo del agua pierde masa','diag.water.text':'Con {recycle}% de recuperación faltan {loss} litros por sol sin extraer más hielo.','diag.shield.title':'Hay poca masa sobre el dormitorio','diag.shield.text':'{shield} m de regolito aumentan la exposición acumulada. El daño aparece después de la alarma.','diag.exercise.title':'0,38 g debilita lentamente a la tripulación','diag.exercise.text':'{hours} h de ejercicio están bajo el mínimo del modelo. La pérdida ósea y muscular es un fallo a largo plazo.','diag.food.title':'La comida aún no es un ciclo cerrado','diag.food.text':'El invernadero cubre solo cerca del {share}% de la masa seca diaria y también sostiene la moral.','diag.delay.title':'La Tierra no puede controlar una emergencia','diag.delay.text':'{delay} minutos de ida exigen decisiones locales, repuestos y autonomía médica.','diag.maintenance.title':'La deuda de mantenimiento se propaga','diag.maintenance.text':'Retrasar un filtro o sello afecta luego aire, energía, salud y tiempo de trabajo.','diag.morale.title':'La reserva mental es reserva operativa','diag.morale.text':'Aislamiento y estrés elevan errores, conflictos y paradas aunque los indicadores sigan verdes.','diag.stable':'Los ciclos vitales son estables con los parámetros seleccionados.'
+    });
+    Object.assign(I18N.de,{'event.storm':'21-Sol-Staubsturm aktiv: Solarertrag fällt im Modell auf 16%.','event.wake':'Crew erwacht unter 3,0 m Regolith. Lebenserhaltung nominal.','event.link':'Erde-Link: 12 Minuten einfache Signallaufzeit; Entscheidungen bleiben lokal.','event.started':'Simulation gestartet mit Tempo ×{speed}.','event.priority':'Arbeitspriorität geändert: {priority}.','event.stop':'AUTOMATISCHER STOP: Ein lebensnotwendiger Puffer ist erschöpft.','event.impulse':'Diagnoseimpuls durch {site}: alle sichtbaren Kreisläufe antworten.','event.complete':'Sol abgeschlossen. Energie {energy}%, Wartung {maintenance}%, Staublast {dust}%.','event.clear':'Staubsturm abgeklungen. Solarflächen bleiben bis zur Reinigung eingeschränkt.','event.end':'ENDE'});
+    Object.assign(I18N.en,{'event.storm':'21-sol dust storm active: modeled solar yield falls to 16%.','event.wake':'Crew wakes beneath 3.0 m of regolith. Life support nominal.','event.link':'Earth link: 12-minute one-way delay; decisions remain local.','event.started':'Simulation started at speed ×{speed}.','event.priority':'Work priority changed: {priority}.','event.stop':'AUTOMATIC STOP: A vital reserve is exhausted.','event.impulse':'Diagnostic pulse through {site}: all visible loops respond.','event.complete':'Sol complete. Energy {energy}%, maintenance {maintenance}%, dust load {dust}%.','event.clear':'Dust storm subsided. Solar surfaces remain limited until cleaned.','event.end':'END'});
+    Object.assign(I18N.fr,{'event.storm':'Tempête de 21 sols : rendement solaire réduit à 16% dans le modèle.','event.wake':'L’équipage se réveille sous 3,0 m de régolithe. Systèmes nominaux.','event.link':'Lien Terre : 12 minutes aller simple ; décisions locales.','event.started':'Simulation lancée à la vitesse ×{speed}.','event.priority':'Priorité modifiée : {priority}.','event.stop':'ARRÊT AUTOMATIQUE : une réserve vitale est épuisée.','event.impulse':'Impulsion de diagnostic via {site} : toutes les boucles répondent.','event.complete':'Sol terminé. Énergie {energy}%, maintenance {maintenance}%, poussière {dust}%.','event.clear':'La tempête se dissipe. Les panneaux restent limités avant nettoyage.','event.end':'FIN'});
+    Object.assign(I18N.tr,{'event.storm':'21 solluk toz fırtınası: modelde güneş verimi %16’ya düşer.','event.wake':'Ekip 3,0 m regolit altında uyanır. Yaşam desteği normal.','event.link':'Dünya bağlantısı: tek yön 12 dakika; kararlar yerel.','event.started':'Simülasyon ×{speed} hızında başladı.','event.priority':'Çalışma önceliği değişti: {priority}.','event.stop':'OTOMATİK DURUŞ: yaşamsal rezerv tükendi.','event.impulse':'{site} üzerinden tanı darbesi: tüm görünür döngüler yanıt veriyor.','event.complete':'Sol tamamlandı. Enerji %{energy}, bakım %{maintenance}, toz yükü %{dust}.','event.clear':'Toz fırtınası dindi. Paneller temizlenene dek kısıtlı.','event.end':'SON'});
+    Object.assign(I18N.es,{'event.storm':'Tormenta de 21 soles: el rendimiento solar cae al 16% en el modelo.','event.wake':'La tripulación despierta bajo 3,0 m de regolito. Soporte vital nominal.','event.link':'Enlace Tierra: 12 minutos de ida; decisiones locales.','event.started':'Simulación iniciada a velocidad ×{speed}.','event.priority':'Prioridad cambiada: {priority}.','event.stop':'PARADA AUTOMÁTICA: se agotó una reserva vital.','event.impulse':'Impulso de diagnóstico por {site}: responden todos los ciclos visibles.','event.complete':'Sol terminado. Energía {energy}%, mantenimiento {maintenance}%, polvo {dust}%.','event.clear':'La tormenta amainó. Los paneles siguen limitados hasta limpiarse.','event.end':'FIN'});
+    const supportedLanguages=['de','en','fr','tr','es'];
+    let currentLang=(()=>{try{const saved=localStorage.getItem('mars-language');if(supportedLanguages.includes(saved))return saved;}catch{}const browser=(navigator.language||'de').slice(0,2).toLowerCase();return supportedLanguages.includes(browser)?browser:'de';})();
+    function t(key,vars={}){let value=I18N[currentLang]?.[key]??I18N.en?.[key]??I18N.de?.[key]??key;return String(value).replace(/\{(\w+)\}/g,(_,name)=>vars[name]??`{${name}}`);}
+
+    const SITES = [
+      { id:'base-1', name:'Kepler Base', lat:18.4, lon:77.6, kind:'colony', icon:'⌂', blurbKey:'site.base.blurb' },
+      { id:'olympus', name:'Olympus Mons', lat:18.65, lon:226.2, kind:'volcano', icon:'△', blurbKey:'site.olympus.blurb' },
+      { id:'valles', name:'Valles Marineris', lat:-14, lon:301, kind:'canyon', icon:'≋', blurbKey:'site.valles.blurb' },
+      { id:'south-cap', name:'Südpol CO₂ / Eis', nameKey:'site.south.name', lat:-87, lon:0, kind:'ice', icon:'✦', blurbKey:'site.south.blurb' }
+    ];
+    const siteName=site=>site.nameKey?t(site.nameKey):site.name;
+    const siteBlurb=site=>t(site.blurbKey);
+    const siteKind=site=>t(`kind.${site.kind}`);
+
+    const ERAS = [
+      { max:24, icon:'⌂', key:'era.0' },
+      { max:49, icon:'◇', key:'era.1' },
+      { max:74, icon:'◉', key:'era.2' },
+      { max:100, icon:'∞', key:'era.3' }
+    ];
+
+    const mount = document.getElementById('scene');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x050208, 0.018);
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, .01, 100);
+    camera.position.set(0.15, 0.18, 3.25);
+    const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    mount.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = .055;
+    controls.minDistance = 1.42;
+    controls.maxDistance = 6;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = .32;
+    controls.enablePan = false;
+    let lastUserInteraction=performance.now();
+    controls.addEventListener('start',()=>{lastUserInteraction=performance.now();controls.autoRotate=false;});
+    controls.addEventListener('end',()=>{lastUserInteraction=performance.now();});
+
+    scene.add(new THREE.AmbientLight(0x7e5a61, .46));
+    const sun = new THREE.DirectionalLight(0xffe1bd, 3.45);
+    sun.position.set(-4, 2.2, 4);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024,1024);
+    sun.shadow.camera.left = sun.shadow.camera.bottom = -12;
+    sun.shadow.camera.right = sun.shadow.camera.top = 12;
+    scene.add(sun);
+    const rim = new THREE.DirectionalLight(0x6a1a17, .75);
+    rim.position.set(4, -1, -3);
+    scene.add(rim);
+
+    function seeded(seed) { let x = Math.sin(seed) * 43758.5453; return x - Math.floor(x); }
+    let starField;
+    function makeStars() {
+      const count = 4200, pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+      for (let i=0;i<count;i++) {
+        const r = 20 + seeded(i * 4.1) * 48, t = seeded(i * 9.7) * Math.PI * 2, p = Math.acos(2 * seeded(i * 5.3) - 1);
+        pos[i*3] = r*Math.sin(p)*Math.cos(t); pos[i*3+1] = r*Math.cos(p); pos[i*3+2] = r*Math.sin(p)*Math.sin(t);
+        const warm = seeded(i*12.7); col[i*3] = .55 + warm*.45; col[i*3+1] = .55 + warm*.3; col[i*3+2] = .68 + warm*.3;
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(col,3));
+      starField=new THREE.Points(g,new THREE.PointsMaterial({size:.018,vertexColors:true,transparent:true,opacity:.8,sizeAttenuation:true}));scene.add(starField);
+    }
+    makeStars();
+
+    function makeMarsTextures() {
+      const w=2560,h=1280,canvases=Array.from({length:3},()=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;});
+      const [colorCanvas,heightCanvas,roughCanvas]=canvases,[cx,hx,rx]=canvases.map(c=>c.getContext('2d',{alpha:false}));
+      const colorImage=cx.createImageData(w,h),heightImage=hx.createImageData(w,h),roughImage=rx.createImageData(w,h);
+      const hash=(a,b)=>{const n=Math.sin(a*127.1+b*311.7)*43758.5453123;return n-Math.floor(n)};
+      const noise=(u,v)=>{let sum=0,amp=.56,f=1;for(let o=0;o<4;o++){const px=u*f,py=v*f,ix=Math.floor(px),iy=Math.floor(py),fx=px-ix,fy=py-iy,sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy),a=hash(ix,iy),b=hash(ix+1,iy),c=hash(ix,iy+1),d=hash(ix+1,iy+1);sum+=(a+(b-a)*sx+(c-a)*sy+(a-b-c+d)*sx*sy)*amp;f*=2.07;amp*=.5;}return sum;};
+      for(let py=0;py<h;py++)for(let px=0;px<w;px++){
+        const u=px/w*9.2,v=py/h*4.6,macro=noise(u,v),micro=noise(u*3.37+13,v*3.37-9),ridge=Math.pow(Math.abs(noise(u*1.55+5,v*1.55+2)-.5)*2,2),lat=Math.abs(py/h-.5)*2;
+        const dust=Math.max(0,Math.min(1,(macro*.74+micro*.26-.18)/.82));
+        const albedo=(noise(u*.48+29,v*.48+31)-.5)*42,polar=Math.pow(Math.max(0,(lat-.79)/.21),1.5);
+        let rr=54+dust*133+ridge*26+albedo,gg=20+dust*58+ridge*13+albedo*.28,bb=17+dust*34+ridge*8+albedo*.13;
+        rr+=polar*73;gg+=polar*78;bb+=polar*78;
+        const relief=Math.max(0,Math.min(255,75+macro*118+micro*31+ridge*35-polar*7)),rough=Math.max(0,Math.min(255,214+micro*28-ridge*20-polar*42));
+        const i=(py*w+px)*4;colorImage.data[i]=rr;colorImage.data[i+1]=gg;colorImage.data[i+2]=bb;colorImage.data[i+3]=255;heightImage.data[i]=heightImage.data[i+1]=heightImage.data[i+2]=relief;heightImage.data[i+3]=255;roughImage.data[i]=roughImage.data[i+1]=roughImage.data[i+2]=rough;roughImage.data[i+3]=255;
+      }
+      cx.putImageData(colorImage,0,0);hx.putImageData(heightImage,0,0);rx.putImageData(roughImage,0,0);
+      const point=(lat,lon)=>[((lon%360+360)%360)/360*w,(.5-lat/180)*h];
+      function ellipse(ctx,lat,lon,r,stops,aspect=.48,rotation=0){const [x,y]=point(lat,lon),radius=r*w,g=ctx.createRadialGradient(x,y,radius*.06,x,y,radius);stops.forEach(([p,c])=>g.addColorStop(p,c));ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.scale(1,aspect);ctx.translate(-x,-y);ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();ctx.restore();}
+      function crater(lat,lon,r,seed){
+        const rotation=(seeded(seed*7.19)-.5)*1.3,aspect=.36+seeded(seed*3.1)*.27;
+        ellipse(cx,lat,lon,r,[[0,'rgba(22,8,8,.69)'],[.56,'rgba(48,15,11,.46)'],[.72,'rgba(255,154,91,.31)'],[.84,'rgba(101,34,22,.20)'],[1,'rgba(20,5,4,0)']],aspect,rotation);
+        ellipse(hx,lat,lon,r,[[0,'rgba(10,10,10,.82)'],[.58,'rgba(30,30,30,.65)'],[.72,'rgba(255,255,255,.78)'],[.83,'rgba(160,160,160,.18)'],[1,'rgba(128,128,128,0)']],aspect,rotation);
+        ellipse(rx,lat,lon,r,[[0,'rgba(245,245,245,.42)'],[.67,'rgba(230,230,230,.18)'],[.78,'rgba(120,120,120,.34)'],[1,'rgba(128,128,128,0)']],aspect,rotation);
+      }
+      // Hundreds of deterministic impacts give the globe a readable geological scale.
+      for(let i=0;i<330;i++){const lat=Math.asin(seeded(i*11.73+4)*2-1)*180/Math.PI,lon=seeded(i*17.31+8)*360,r=.0016+Math.pow(seeded(i*5.91+2),3)*.012;crater(lat,lon,r,i+1);}
+      // Named basins and volcanic provinces are emphasized without pretending to be survey-grade cartography.
+      crater(-42.4,70.5,.064,901);crater(46.7,117.5,.046,902);crater(-50,316,.031,903);
+      ellipse(cx,18.65,226.2,.047,[[0,'rgba(67,18,12,.76)'],[.22,'rgba(191,79,39,.52)'],[.68,'rgba(231,111,55,.30)'],[1,'rgba(80,22,14,0)']],.72,-.08);
+      ellipse(hx,18.65,226.2,.048,[[0,'rgba(235,235,235,.88)'],[.45,'rgba(215,215,215,.55)'],[.82,'rgba(160,160,160,.18)'],[1,'rgba(128,128,128,0)']],.72,-.08);crater(18.65,226.2,.0085,991);
+      [[0,248,.025],[12,256,.019],[-10,246,.017]].forEach(([lat,lon,r],i)=>{ellipse(cx,lat,lon,r,[[0,'rgba(91,26,16,.58)'],[.7,'rgba(221,96,48,.28)'],[1,'rgba(40,8,7,0)']],.72);ellipse(hx,lat,lon,r,[[0,'rgba(224,224,224,.65)'],[1,'rgba(128,128,128,0)']],.72);crater(lat,lon,r*.19,1040+i);});
+      // Valles Marineris: a branched dark trench in both albedo and relief maps.
+      const valles=(ctx,color,width)=>{const [sx,sy]=point(-14,278),[ex,ey]=point(-14,326);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(sx,sy);ctx.bezierCurveTo(sx+w*.035,sy-h*.018,sx+w*.085,sy+h*.032,ex,ey);ctx.stroke();for(let i=0;i<6;i++){const x=sx+(ex-sx)*(i+.16)/6,y=sy+Math.sin(i*1.7)*h*.012;ctx.lineWidth=width*(.28+seeded(i)*.22);ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+w*.018,y+(i%2?1:-1)*h*.032,x+w*.036,y+(i%2?1:-1)*h*.045);ctx.stroke();}ctx.restore();};
+      valles(cx,'rgba(31,8,8,.78)',20);valles(hx,'rgba(12,12,12,.86)',17);valles(rx,'rgba(245,245,245,.36)',12);
+      // Polar ice, layered deposits and wind-shaped dust streaks.
+      const polarGradient=(ctx,top)=>{const g=ctx.createLinearGradient(0,top?0:h,0,top?h*.18:h*.82);g.addColorStop(0,'rgba(232,239,237,.92)');g.addColorStop(.42,'rgba(205,217,215,.62)');g.addColorStop(1,'rgba(220,226,220,0)');ctx.fillStyle=g;ctx.fillRect(0,top?0:h*.82,w,h*.18);};polarGradient(cx,true);polarGradient(cx,false);
+      for(let i=0;i<52;i++){const y=h*(.16+seeded(i*2.9)*.68),x=seeded(i*8.3)*w,len=w*(.025+seeded(i*7.7)*.075);cx.strokeStyle=`rgba(245,146,82,${.025+seeded(i)*.055})`;cx.lineWidth=1+seeded(i*4.4)*5;cx.beginPath();cx.moveTo(x,y);cx.bezierCurveTo(x+len*.34,y-10,x+len*.66,y+8,x+len,y);cx.stroke();}
+      const toTexture=(canvas,color=false)=>{const texture=new THREE.CanvasTexture(canvas);texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());texture.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;texture.needsUpdate=true;return texture;};
+      return {color:toTexture(colorCanvas,true),height:toTexture(heightCanvas),roughness:toTexture(roughCanvas)};
+    }
+
+    const planet = new THREE.Group();
+    planet.rotation.y = -.46;
+    scene.add(planet);
+    const sphereGeo = new THREE.SphereGeometry(1, 256, 192);
+    const marsMaps = makeMarsTextures();
+    const mars = new THREE.Mesh(sphereGeo, new THREE.MeshStandardMaterial({map:marsMaps.color,bumpMap:marsMaps.height,bumpScale:.036,displacementMap:marsMaps.height,displacementScale:.027,displacementBias:-.0135,roughnessMap:marsMaps.roughness,roughness:.97,metalness:.008}));
+    planet.add(mars);
+
+    const terraformMat = new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:THREE.NormalBlending,
+      uniforms:{uStage:{value:.15},uTime:{value:0}},
+      vertexShader:`varying vec3 vN; varying vec3 vP; void main(){vN=normalize(normal);vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      fragmentShader:`
+        uniform float uStage; uniform float uTime; varying vec3 vN; varying vec3 vP;
+        float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+        float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+        void main(){float n=noise(vP*5.8)+noise(vP*16.)*.31;float equator=1.-smoothstep(.42,.93,abs(vN.y));float growth=smoothstep(1.32-uStage*.75,1.46-uStage*.75,n+equator*.27);float water=smoothstep(1.42-uStage*.80,1.55-uStage*.80,n+equator*.18);vec3 green=mix(vec3(.08,.20,.10),vec3(.22,.55,.30),n);vec3 blue=vec3(.05,.25,.36);vec3 color=mix(green,blue,water*.65);float alpha=growth*smoothstep(.18,.48,uStage)*(.11+uStage*.40);gl_FragColor=vec4(color,alpha);}
+      `
+    });
+    const terra = new THREE.Mesh(new THREE.SphereGeometry(1.004,160,112), terraformMat); planet.add(terra);
+
+    const dustMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.NormalBlending,uniforms:{uTime:{value:0}},vertexShader:`varying vec3 vP;varying vec3 vN;void main(){vP=position;vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform float uTime;varying vec3 vP;varying vec3 vN;float hash(vec3 p){p=fract(p*.3183099+.13);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}void main(){float bands=n3(vP*15.+vec3(uTime*.045,0.,uTime*.018))*.72+n3(vP*34.-vec3(uTime*.025,0.,0.))*.28;float mask=smoothstep(.66,.87,bands)*(1.-pow(abs(normalize(vP).y),3.));float limb=pow(1.-abs(vN.z),1.7);gl_FragColor=vec4(vec3(.78,.29,.12)+limb*vec3(.18,.08,.03),mask*(.045+limb*.065));}`});
+    const planetDust=new THREE.Mesh(new THREE.SphereGeometry(1.014,160,112),dustMat);planetDust.rotation.z=.08;planet.add(planetDust);
+
+    const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(1.075,96,64), new THREE.ShaderMaterial({
+      transparent:true, side:THREE.BackSide, depthWrite:false, blending:THREE.AdditiveBlending,
+      uniforms:{uColor:{value:new THREE.Color('#d96739')},uIntensity:{value:.58},uPower:{value:2.55}},
+      vertexShader:`varying vec3 vNormal;varying vec3 vWorld;void main(){vNormal=normalize(mat3(modelMatrix)*normal);vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,
+      fragmentShader:`uniform vec3 uColor;uniform float uIntensity;uniform float uPower;varying vec3 vNormal;varying vec3 vWorld;void main(){vec3 viewDir=normalize(cameraPosition-vWorld);float f=pow(1.-max(0.,dot(vNormal,viewDir)),uPower);gl_FragColor=vec4(uColor,f*uIntensity);}`
+    }));
+    planet.add(atmosphere);
+
+    // Surface layer: true 3D locations, not an enlarged globe texture.
+    const surfaceWorld=new THREE.Group();surfaceWorld.visible=false;scene.add(surfaceWorld);
+    const surfaceEnvironment=new THREE.Group();surfaceEnvironment.visible=false;scene.add(surfaceEnvironment);
+    const surfaceSkyMat=new THREE.ShaderMaterial({
+      side:THREE.BackSide,depthWrite:false,depthTest:false,
+      uniforms:{uDaylight:{value:.72},uStorm:{value:.15},uTime:{value:0}},
+      vertexShader:`varying vec3 vDir;void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`uniform float uDaylight;uniform float uStorm;uniform float uTime;varying vec3 vDir;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){float h=clamp(vDir.y*.5+.5,0.,1.);vec3 nightTop=vec3(.055,.018,.025),nightHorizon=vec3(.19,.065,.05);vec3 dayHorizon=vec3(.91,.55,.42),dayMid=vec3(.92,.64,.51),dayTop=vec3(.91,.70,.61);vec3 day=mix(dayHorizon,dayMid,smoothstep(.08,.48,h));day=mix(day,dayTop,smoothstep(.48,1.,h));float dust=hash(floor((vDir.xz+uTime*.0008)*420.))*uStorm*.035;vec3 sky=mix(mix(nightHorizon,nightTop,smoothstep(.12,.82,h)),day,uDaylight);sky=mix(sky,vec3(.63,.27,.18),uStorm*.28*(1.-h*.56));gl_FragColor=vec4(sky+dust,1.);}`
+    });
+    const surfaceSky=new THREE.Mesh(new THREE.SphereGeometry(44,64,36),surfaceSkyMat);surfaceSky.frustumCulled=false;surfaceSky.renderOrder=-100;surfaceEnvironment.add(surfaceSky);
+    const surfaceHemisphere=new THREE.HemisphereLight(0xffd7b8,0x321510,1.42);surfaceEnvironment.add(surfaceHemisphere);
+    const surfaceFill=new THREE.DirectionalLight(0xffb38e,.88);surfaceFill.position.set(-5,3,-4);surfaceEnvironment.add(surfaceFill);
+    const surfaceFlows=[],surfaceAnimated=[],surfaceSystemMeshes={};
+    const flowParticleGeo=new THREE.SphereGeometry(.055,10,8);flowParticleGeo.userData.shared=true;
+    let surfaceMode=false,currentSurfaceSite=null,dustCloud=null,surfaceImpulse=null,surfaceImpulseUntil=0,briefing=null;
+    function surfaceMat(color,{metal=.05,rough=.72,emissive=0x000000,emissiveIntensity=.15,transparent=false,opacity=1}={}){return new THREE.MeshStandardMaterial({color,metalness:metal,roughness:rough,emissive,emissiveIntensity,transparent,opacity});}
+    function addMesh(parent,geometry,material,x=0,y=0,z=0,rx=0,ry=0,rz=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+    function registerSurfaceSystem(key,object){surfaceSystemMeshes[key]??=[];object.traverse?.(o=>{if(o.isMesh&&o.material?.emissive)surfaceSystemMeshes[key].push(o);});if(object.isMesh&&object.material?.emissive&&!surfaceSystemMeshes[key].includes(object))surfaceSystemMeshes[key].push(object);return object;}
+    function makeTerrain(parent,color,seed=1,ice=false){
+      const g=new THREE.PlaneGeometry(19,19,72,72),p=g.attributes.position;
+      for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),edge=Math.max(0,(Math.abs(x)+Math.abs(y)-13)*.02),n=Math.sin(x*1.37+seed)*Math.cos(y*1.09-seed)*.12+Math.sin(x*3.8+y*2.7)*.025+Math.sin(x*.31-y*.27+seed)*.08;p.setZ(i,n-edge+(ice?Math.sin(x*.6+y)*.035:0));}
+      p.needsUpdate=true;g.computeVertexNormals();const m=addMesh(parent,g,surfaceMat(color,{rough:.96,metal:ice?.1:.01}),0,0,0,-Math.PI/2);m.receiveShadow=true;
+      const rockMat=surfaceMat(ice?0x8fa9ad:0x54291f,{rough:.99,metal:ice?.04:.005});
+      for(let i=0;i<42;i++){const a=seeded(seed*91+i*7.1)*Math.PI*2,rad=2.2+seeded(seed*47+i*4.3)*7.2,x=Math.cos(a)*rad,z=Math.sin(a)*rad,r=.045+Math.pow(seeded(seed*13+i*8.7),2)*.24,rock=addMesh(parent,new THREE.DodecahedronGeometry(r,0),rockMat,x,r*.38,z,seeded(i)*2,seeded(i*3.2)*2,seeded(i*5.4)*2);rock.scale.set(1.2+seeded(i*2.3),.55+seeded(i*8.4)*.6,.8+seeded(i*6.2));}
+      return m;
+    }
+    function makeDistantRidges(parent,color,seed=1){
+      const segments=64,positions=[],indices=[];
+      for(let i=0;i<=segments;i++){
+        const a=i/segments*Math.PI*2,wave=Math.sin(a*3+seed)*.32+Math.sin(a*7.1-seed*.4)*.22+Math.sin(a*13.7+seed)*.09;
+        const inner=8.55+seeded(seed*73+i*2.7)*.42,crest=10.15+seeded(seed*41+i*4.9)*.7,outer=14.8+seeded(seed*29+i*7.3)*.65,height=.58+(wave+.55)*1.35+seeded(seed*19+i*8.1)*.38;
+        positions.push(Math.cos(a)*inner,-.18,Math.sin(a)*inner,Math.cos(a)*crest,height,Math.sin(a)*crest,Math.cos(a)*outer,-.28,Math.sin(a)*outer);
+        if(i<segments){const n=i*3;indices.push(n,n+3,n+1,n+3,n+4,n+1,n+1,n+4,n+2,n+4,n+5,n+2);}
+      }
+      const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+      const ridge=addMesh(parent,geometry,new THREE.MeshStandardMaterial({color,roughness:1,metalness:0,side:THREE.DoubleSide}),0,0,0);ridge.castShadow=false;ridge.receiveShadow=true;return ridge;
+    }
+    function makeDome(parent,x,z,r,key,color=0x72e5aa){
+      const group=new THREE.Group();group.position.set(x,0,z);parent.add(group);
+      const domeGeo=new THREE.SphereGeometry(r,36,18,0,Math.PI*2,0,Math.PI/2);
+      const glassColor=new THREE.Color(0xf1d8c8).lerp(new THREE.Color(color),.1);
+      addMesh(group,domeGeo,new THREE.MeshPhysicalMaterial({color:glassColor,transparent:true,opacity:.44,transmission:.64,thickness:.12,ior:1.36,roughness:.1,metalness:.02,clearcoat:.52,clearcoatRoughness:.18,emissive:0x7b3b20,emissiveIntensity:.12}),0,.035,0);
+      const frame=new THREE.LineSegments(new THREE.WireframeGeometry(domeGeo),new THREE.LineBasicMaterial({color:0xf0d8c8,transparent:true,opacity:.29}));frame.position.y=.037;frame.scale.setScalar(1.006);group.add(frame);
+      addMesh(group,new THREE.CylinderGeometry(r*.99,r*.99,.14,48),surfaceMat(0x654033,{metal:.34,rough:.54,emissive:0x24130e}),0,.07,0);
+      addMesh(group,new THREE.CylinderGeometry(r*.9,r*.9,.035,48),surfaceMat(0x34432f,{rough:.76,emissive:0x35401d,emissiveIntensity:.54}),0,.155,0);
+      for(let row=-2;row<=2;row++)addMesh(group,new RoundedBoxGeometry(r*1.35,.025,.065,2,.015),surfaceMat(row%2?0x87975a:0x647c45,{rough:.62,emissive:0x4c5f25,emissiveIntensity:.9}),0,.185,row*r*.22);
+      for(let a=0;a<Math.PI*2;a+=Math.PI/6)addMesh(group,new THREE.CylinderGeometry(.012,.018,r*.18,8),surfaceMat(0xc8a78e,{metal:.5,rough:.36}),Math.cos(a)*r*.96,.14,Math.sin(a)*r*.96);
+      const interiorGlow=new THREE.PointLight(0xffbf68,8.5,4.2,2);interiorGlow.position.set(0,.48,0);group.add(interiorGlow);surfaceAnimated.push({type:'interior',object:interiorGlow,phase:seeded((x+8)*17+(z+8)*31)*5});
+      registerSurfaceSystem(key,group);return group;
+    }
+    function makeModule(parent,x,z,w=1.2,h=.65,d=.85,key='habitat',color=0x8f776b){
+      const group=new THREE.Group();group.position.set(x,0,z);parent.add(group);
+      const body=addMesh(group,new RoundedBoxGeometry(w,h,d,5,Math.min(.1,h*.16)),surfaceMat(color,{metal:.35,rough:.52,emissive:0x18100d}),0,h/2,0);
+      const edge=new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry,28),new THREE.LineBasicMaterial({color:0xc5aa97,transparent:true,opacity:.2}));edge.position.copy(body.position);group.add(edge);
+      addMesh(group,new RoundedBoxGeometry(w*.48,.21,.025,3,.008),surfaceMat(0x224957,{metal:.18,rough:.2,emissive:0x0d3144,emissiveIntensity:1.3}),-w*.12,h*.61,d/2+.018);
+      const door=addMesh(group,new RoundedBoxGeometry(w*.22,h*.55,.035,3,.01),surfaceMat(0x4b4f50,{metal:.65,rough:.35,emissive:0x26150f}),w*.32,h*.34,d/2+.027);surfaceAnimated.push({type:'airlock',object:door,baseY:door.position.y,travel:h*.42,phase:Math.random()*8});
+      for(const sx of [-1,1])addMesh(group,new THREE.CylinderGeometry(.07,.07,.18,12),surfaceMat(0x4d443f,{metal:.55}),sx*w*.33,.08,0,0,0,Math.PI/2);
+      for(const px of [-.38,0,.38])addMesh(group,new THREE.TorusGeometry(Math.min(h,d)*.54,.018,6,28,Math.PI),surfaceMat(0xc2a58e,{metal:.62,rough:.38}),px*w,.5*h,0,0,Math.PI/2,Math.PI/2);
+      addMesh(group,new THREE.CylinderGeometry(.07,.09,.24,12),surfaceMat(0x76706b,{metal:.72,rough:.3}),-w*.33,h+.1,0);addMesh(group,new THREE.SphereGeometry(.055,12,8),surfaceMat(0x72e5aa,{emissive:0x72e5aa,emissiveIntensity:1.5}),-w*.33,h+.24,0);
+      registerSurfaceSystem(key,group);return group;
+    }
+    function makeTank(parent,x,z,key,color){
+      const group=new THREE.Group();group.position.set(x,0,z);parent.add(group);const bodyMat=surfaceMat(0x706966,{metal:.68,rough:.32,emissive:new THREE.Color(color).multiplyScalar(.08).getHex()});
+      addMesh(group,new THREE.CylinderGeometry(.48,.48,.94,32),bodyMat,0,.65,0);for(const y of [.18,1.12]){const cap=addMesh(group,new THREE.SphereGeometry(.48,28,14),bodyMat.clone(),0,y,0);cap.scale.y=.38;}
+      for(const y of [.28,.68,1.06])addMesh(group,new THREE.TorusGeometry(.49,.027,8,32),surfaceMat(0xa49b94,{metal:.72,rough:.28}),0,y,0,Math.PI/2);
+      addMesh(group,new RoundedBoxGeometry(.18,.13,.035,3,.01),surfaceMat(color,{metal:.25,emissive:color,emissiveIntensity:1.1}),.18,.78,.47);addMesh(group,new THREE.CylinderGeometry(.045,.045,.35,12),surfaceMat(0x7b6f68,{metal:.65}),.48,.22,0,0,0,Math.PI/2);
+      registerSurfaceSystem(key,group);return group;
+    }
+    function makeSolarArray(parent,x,z,rotation=0){
+      const group=new THREE.Group();group.position.set(x,0,z);group.rotation.y=rotation;parent.add(group);
+      for(let row=0;row<2;row++)for(let col=0;col<3;col++){
+        const assembly=new THREE.Group(),px=(col-1)*.78,pz=(row-.5)*.68;assembly.position.set(px,.58,pz);assembly.rotation.x=-.2;group.add(assembly);
+        addMesh(group,new THREE.CylinderGeometry(.035,.05,.55,10),surfaceMat(0x77706b,{metal:.7}),px,.29,pz);
+        addMesh(assembly,new RoundedBoxGeometry(.7,.028,.54,3,.008),surfaceMat(0x15364f,{metal:.6,rough:.22,emissive:0x061d35,emissiveIntensity:.82}));
+        const gridMat=surfaceMat(0x8fc3d5,{metal:.55,rough:.25});for(let k=-2;k<=2;k++)addMesh(assembly,new THREE.BoxGeometry(.009,.008,.515),gridMat,k*.116,.022,0);for(let k=-1;k<=1;k++)addMesh(assembly,new THREE.BoxGeometry(.675,.008,.009),gridMat,0,.022,k*.13);
+        for(const [gx,gz,gw,gd] of [[0,-.269,.71,.018],[0,.269,.71,.018],[-.349,0,.018,.54],[.349,0,.018,.54]])addMesh(assembly,new THREE.BoxGeometry(gw,.045,gd),surfaceMat(0xa5a6a2,{metal:.82,rough:.26}),gx,.005,gz);
+      }
+      surfaceAnimated.push({type:'solar',object:group,baseRotation:rotation});registerSurfaceSystem('energy',group);return group;
+    }
+    function makeFlow(parent,key,from,to,color,speed=.19,lift=.35){
+      const mid=from.clone().lerp(to,.5);mid.y=Math.max(from.y,to.y)+lift;const curve=new THREE.CatmullRomCurve3([from,mid,to]);
+      const tube=addMesh(parent,new THREE.TubeGeometry(curve,32,.024,7,false),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.65,transparent:true,opacity:.38,roughness:.35}));tube.castShadow=false;
+      const particles=[];for(let i=0;i<8;i++){const p=addMesh(parent,flowParticleGeo,new THREE.MeshBasicMaterial({color,transparent:true,opacity:.92}));particles.push(p);}surfaceFlows.push({key,curve,particles,speed,offset:Math.random(),tube,level:'stable'});return tube;
+    }
+    function makeCore(parent,x=0,z=0){
+      const group=new THREE.Group();group.position.set(x,0,z);parent.add(group);
+      surfaceWorld.userData.corePosition=new THREE.Vector3(x,.72,z);
+      const core=addMesh(group,new THREE.IcosahedronGeometry(.48,3),new THREE.MeshPhysicalMaterial({color:0x76efb1,transmission:.2,transparent:true,opacity:.82,roughness:.18,metalness:.18,emissive:0x1d6f4b,emissiveIntensity:2}),0,.72,0);
+      const ringA=addMesh(group,new THREE.TorusGeometry(.68,.018,8,48),surfaceMat(0x72e5aa,{emissive:0x72e5aa,emissiveIntensity:1.3,metal:.45}),0,.72,0,Math.PI/2);
+      const ringB=addMesh(group,new THREE.TorusGeometry(.82,.012,8,48),surfaceMat(0xffb36b,{emissive:0xff7b42,emissiveIntensity:1.1,metal:.45}),0,.72,0,0,Math.PI/3);
+      surfaceAnimated.push({type:'core',core,ringA,ringB});registerSurfaceSystem('crew',group);return group;
+    }
+    function makeDust(parent,color=0xd78654,count=950){const g=new THREE.BufferGeometry(),positions=new Float32Array(count*3);for(let i=0;i<count;i++){positions[i*3]=(Math.random()-.5)*18;positions[i*3+1]=.08+Math.random()*5.2;positions[i*3+2]=(Math.random()-.5)*18;}g.setAttribute('position',new THREE.BufferAttribute(positions,3));dustCloud=new THREE.Points(g,new THREE.PointsMaterial({color,size:.026,transparent:true,opacity:.38,sizeAttenuation:true}));parent.add(dustCloud);}
+    function makeRover(parent){const rover=new THREE.Group(),wheels=[];rover.position.set(-4,.28,3.2);parent.add(rover);addMesh(rover,new RoundedBoxGeometry(1,.28,.62,4,.07),surfaceMat(0xb47b57,{metal:.45,rough:.55}),0,.25,0);addMesh(rover,new RoundedBoxGeometry(.52,.32,.5,4,.06),surfaceMat(0x6f5f57,{metal:.5}),.05,.52,0);for(const x of [-.37,.37])for(const z of [-.38,.38])wheels.push(addMesh(rover,new THREE.CylinderGeometry(.16,.16,.11,16),surfaceMat(0x211b1a,{rough:.9}),x,.15,z,Math.PI/2));surfaceAnimated.push({type:'rover',object:rover,wheels});registerSurfaceSystem('maintenance',rover);return rover;}
+    function makeRobotArm(parent,x,z){
+      const root=new THREE.Group();root.position.set(x,0,z);parent.add(root);addMesh(root,new THREE.CylinderGeometry(.32,.4,.28,20),surfaceMat(0x765d4f,{metal:.64}),0,.14,0);
+      const shoulder=new THREE.Group();shoulder.position.y=.28;root.add(shoulder);addMesh(shoulder,new THREE.SphereGeometry(.16,16,12),surfaceMat(0xd08050,{metal:.58,emissive:0x35150c}),0,0,0);addMesh(shoulder,new RoundedBoxGeometry(.16,.92,.17,3,.04),surfaceMat(0x9e704f,{metal:.62}),0,.48,0);
+      const elbow=new THREE.Group();elbow.position.y=.94;shoulder.add(elbow);addMesh(elbow,new THREE.SphereGeometry(.14,16,12),surfaceMat(0xd08050,{metal:.58,emissive:0x35150c}),0,0,0);const fore=addMesh(elbow,new RoundedBoxGeometry(.14,.72,.14,3,.035),surfaceMat(0x8e654c,{metal:.62}),0,.37,0);addMesh(elbow,new THREE.BoxGeometry(.36,.08,.08),surfaceMat(0x3e3e3e,{metal:.8}),0,.76,0);
+      surfaceAnimated.push({type:'robot',object:root,shoulder,elbow,fore});registerSurfaceSystem('maintenance',root);return root;
+    }
+    function addSurfaceLight(parent){const lamp=new THREE.PointLight(0xffbd7a,24,18,2);lamp.position.set(1.5,4.5,2.5);lamp.castShadow=true;parent.add(lamp);surfaceAnimated.push({type:'lamp',object:lamp});}
+
+    function buildKepler(parent){
+      makeTerrain(parent,0x91432f,2);makeDistantRidges(parent,0x6c3025,2);makeDust(parent,0xc97950,820);addSurfaceLight(parent);const core=makeCore(parent,0,0);
+      const habitat=makeDome(parent,-2.2,.25,1.12,'habitat',0x91d8dc),greenhouse=makeDome(parent,2.1,-.5,1.05,'food',0x72e5aa);
+      const water=makeTank(parent,1.8,2,'water',0x55bde6),oxygen=makeTank(parent,-1.1,2.25,'oxygen',0x88f2ef);
+      makeModule(parent,-3.5,-2,.95,.72,.82,'maintenance',0xb08368);makeModule(parent,3.4,-2,1.15,.9,.9,'energy',0x9d7967);
+      makeSolarArray(parent,-4.15,.2,.15);makeSolarArray(parent,4.2,1.15,-.22);makeRover(parent);makeRobotArm(parent,-3.15,1.15);
+      makeFlow(parent,'energy',new THREE.Vector3(3.4,.5,-2),new THREE.Vector3(0,.72,0),0xffad5d,.25);
+      makeFlow(parent,'water',new THREE.Vector3(1.8,.75,2),new THREE.Vector3(-2.2,.25,.25),0x55bde6,.18,.62);
+      makeFlow(parent,'oxygen',new THREE.Vector3(-1.1,.75,2.25),new THREE.Vector3(-2.2,.35,.25),0x8ef7f4,.23,.55);
+      makeFlow(parent,'food',new THREE.Vector3(2.1,.28,-.5),new THREE.Vector3(-2.2,.28,.25),0x72e5aa,.15,.45);
+      makeFlow(parent,'crew',new THREE.Vector3(0,.72,0),new THREE.Vector3(-2.2,.45,.25),0xc69cff,.2,.72);
+      surfaceAnimated.push({type:'breath',object:habitat},{type:'breath',object:greenhouse},{type:'coreLink',object:core});
+    }
+    function buildOlympus(parent){
+      makeTerrain(parent,0x703328,7);makeDistantRidges(parent,0x4c241e,7);makeDust(parent,0xb56b4e,650);addSurfaceLight(parent);
+      addMesh(parent,new THREE.CylinderGeometry(3.4,4.65,1.45,64,3),surfaceMat(0x743326,{rough:.98}),0,.54,0);
+      addMesh(parent,new THREE.TorusGeometry(2.45,.62,16,64),surfaceMat(0x3c1b17,{rough:.98}),0,1.28,0,Math.PI/2);
+      addMesh(parent,new THREE.CylinderGeometry(1.75,2.2,.18,48),surfaceMat(0x251313,{rough:1}),0,1.22,0);
+      makeModule(parent,-3.8,1.8,1.35,.7,.9,'habitat',0x806c64);makeModule(parent,-2.6,3.1,.9,.9,.75,'comms',0x765e56);makeSolarArray(parent,-4.3,3.5,.3);makeCore(parent,-3.05,1.15);
+      for(let i=0;i<5;i++){const a=i/5*Math.PI*2,x=Math.cos(a)*3.1,z=Math.sin(a)*3.1;const pole=addMesh(parent,new THREE.CylinderGeometry(.035,.06,.9,8),surfaceMat(0xb28e76,{metal:.45}),x,1.75,z);addMesh(parent,new THREE.SphereGeometry(.12,12,8),surfaceMat(0xd56a47,{emissive:0xff5b35,emissiveIntensity:1.8}),x,2.22,z);registerSurfaceSystem('comms',pole);makeFlow(parent,'comms',new THREE.Vector3(x,2.18,z),new THREE.Vector3(-3.05,.72,1.15),0xc18cff,.31,.8);}
+      const radar=new THREE.Group();radar.position.set(-2.6,1.5,3.1);parent.add(radar);addMesh(radar,new THREE.SphereGeometry(.42,20,10,0,Math.PI*2,0,Math.PI/2),surfaceMat(0xc3b4a5,{metal:.65,rough:.38}),0,.3,0,Math.PI);surfaceAnimated.push({type:'radar',object:radar});
+    }
+    function buildValles(parent){
+      makeTerrain(parent,0x94452f,12);makeDistantRidges(parent,0x683025,12);makeDust(parent,0xcc7952,720);addSurfaceLight(parent);
+      for(const side of [-1,1]){for(let i=-2;i<=2;i++){const wall=addMesh(parent,new THREE.BoxGeometry(3.7,2.5+Math.random()*1.2,2.5),surfaceMat(side<0?0x6b2d22:0x7b3526,{rough:.98}),side*5.25,1.1,i*2.4,0,0,(Math.random()-.5)*.08);wall.scale.x=1+Math.random()*.28;}}
+      const worldhouse=new THREE.Group();parent.add(worldhouse);
+      for(const z of [-2.2,0,2.2])addMesh(worldhouse,new THREE.TorusGeometry(3.15,.07,8,48,Math.PI),surfaceMat(0x9fb8bb,{metal:.65,emissive:0x1a454d,emissiveIntensity:.8}),0,.05,z,0,0,0);
+      const roof=addMesh(worldhouse,new THREE.BoxGeometry(6.35,.045,4.5),new THREE.MeshPhysicalMaterial({color:0x7bc6c7,transparent:true,opacity:.18,transmission:.5,roughness:.15,metalness:.05}),0,3.15,0);
+      registerSurfaceSystem('habitat',worldhouse);makeDome(parent,-1.6,0,1,'food',0x72e5aa);makeDome(parent,1.4,.4,.95,'habitat',0x8bdce7);makeTank(parent,0,-2.4,'water',0x55bde6);makeCore(parent,0,1.65);makeSolarArray(parent,0,4.05,0);
+      makeFlow(parent,'energy',new THREE.Vector3(0,.62,4.05),new THREE.Vector3(0,.72,1.65),0xffad5d,.24,.62);makeFlow(parent,'water',new THREE.Vector3(0,.72,-2.4),new THREE.Vector3(-1.6,.35,0),0x55bde6,.18,.55);makeFlow(parent,'food',new THREE.Vector3(-1.6,.35,0),new THREE.Vector3(1.4,.38,.4),0x72e5aa,.16,.5);surfaceAnimated.push({type:'roof',object:roof});
+    }
+    function buildSouthCap(parent){
+      makeTerrain(parent,0xa8b7b5,19,true);makeDistantRidges(parent,0x80645a,19);makeDust(parent,0xd8b49e,420);addSurfaceLight(parent);
+      for(let i=0;i<26;i++){const x=(Math.random()-.5)*14,z=(Math.random()-.5)*14,r=.15+Math.random()*.4;addMesh(parent,new THREE.DodecahedronGeometry(r,1),surfaceMat(i%3?0xb8d3d5:0xd5e5e1,{rough:.62,metal:.05,emissive:0x102c35}),x,r*.45,z,Math.random(),Math.random());}
+      const rig=new THREE.Group();rig.position.set(0,0,0);parent.add(rig);for(const x of [-.75,.75])for(const z of [-.75,.75])addMesh(rig,new THREE.CylinderGeometry(.07,.1,2.8,8),surfaceMat(0x7a6257,{metal:.7}),x,1.4,z,0,0,x*z*.05);addMesh(rig,new THREE.BoxGeometry(1.8,.18,1.8),surfaceMat(0x9a765f,{metal:.65}),0,2.65,0);const drill=addMesh(rig,new THREE.CylinderGeometry(.08,.19,3.3,14),surfaceMat(0x4e5558,{metal:.88,emissive:0x0e2830}),0,1.15,0);surfaceAnimated.push({type:'drill',object:drill});registerSurfaceSystem('maintenance',rig);
+      makeTank(parent,2.4,.3,'water',0x55bde6);makeTank(parent,3.55,.3,'oxygen',0x8ef7f4);makeModule(parent,-2.6,.5,1.7,.78,1.05,'habitat',0x7f7772);makeSolarArray(parent,-2.8,3.1,-.15);makeCore(parent,-1.05,2.05);
+      makeFlow(parent,'water',new THREE.Vector3(0,.2,0),new THREE.Vector3(2.4,.68,.3),0x55bde6,.21,.7);makeFlow(parent,'oxygen',new THREE.Vector3(2.4,.7,.3),new THREE.Vector3(3.55,.7,.3),0x8ef7f4,.25,.35);makeFlow(parent,'energy',new THREE.Vector3(-2.8,.62,3.1),new THREE.Vector3(-1.05,.72,2.05),0xffad5d,.23,.5);
+    }
+    function clearSurfaceWorld(){
+      surfaceWorld.traverse(o=>{if(o.geometry&&!o.geometry.userData?.shared)o.geometry.dispose?.();if(o.material){const materials=Array.isArray(o.material)?o.material:[o.material];materials.forEach(m=>m.dispose?.());}});surfaceWorld.clear();surfaceFlows.length=0;surfaceAnimated.length=0;Object.keys(surfaceSystemMeshes).forEach(k=>delete surfaceSystemMeshes[k]);dustCloud=null;surfaceImpulse=null;surfaceWorld.userData.corePosition=null;
+    }
+    function buildSurfaceSite(site){clearSurfaceWorld();if(site.id==='base-1')buildKepler(surfaceWorld);else if(site.id==='olympus')buildOlympus(surfaceWorld);else if(site.id==='valles')buildValles(surfaceWorld);else buildSouthCap(surfaceWorld);surfaceWorld.visible=true;currentSurfaceSite=site;}
+    function briefingSlides(site){
+      const issue=diagnose()[0]||{title:t('status.stable'),text:t('diag.stable')};
+      const motion=t({'base-1':'motion.base',olympus:'motion.olympus',valles:'motion.valles','south-cap':'motion.south'}[site.id]);
+      return [
+        {kicker:t('brief.orient.kicker'),title:t('brief.orient.title',{site:siteName(site)}),text:siteBlurb(site),why:t('brief.orient.why')},
+        {kicker:t('brief.flow.kicker'),title:t('brief.flow.title'),text:t('brief.flow.text'),why:t('brief.flow.why')},
+        {kicker:t('brief.diag.kicker'),title:issue.title,text:issue.text,why:t('brief.diag.why')},
+        {kicker:t('brief.motion.kicker'),title:t('brief.motion.title'),text:motion,why:t('brief.motion.why')},
+        {kicker:t('brief.try.kicker'),title:t('brief.try.title'),text:t('brief.try.text'),why:t('brief.try.why')}
+      ];
+    }
+    function renderBriefingSlide(index){
+      if(!briefing)return;const slide=briefing.slides[index];briefing.index=index;el('briefingIndex').textContent=`${slide.kicker} · ${String(index+1).padStart(2,'0')} / 05`;el('briefingTitle').textContent=slide.title;el('briefingText').textContent=slide.text;el('briefingWhy').querySelector('span').textContent=slide.why;el('briefingDots').querySelectorAll('.briefing-dot').forEach((dot,i)=>dot.classList.toggle('active',i===index));
+    }
+    function startBriefing(site=currentSurfaceSite){
+      if(!site||!surfaceMode)return;briefing={site,slides:briefingSlides(site),start:performance.now(),index:-1};el('briefingDots').innerHTML=briefing.slides.map(()=>'<i class="briefing-dot"></i>').join('');el('surfaceBriefing').classList.add('open');el('surfaceBriefing').setAttribute('aria-hidden','false');document.body.classList.add('briefing-open');el('briefingProgress').style.width='0%';el('briefingTime').textContent='00:15';renderBriefingSlide(0);
+    }
+    function closeBriefing(){briefing=null;el('surfaceBriefing').classList.remove('open');el('surfaceBriefing').setAttribute('aria-hidden','true');document.body.classList.remove('briefing-open');}
+    function updateBriefing(now){
+      if(!briefing)return;const elapsed=now-briefing.start;if(elapsed>=15000){closeBriefing();return;}const index=Math.min(4,Math.floor(elapsed/3000));if(index!==briefing.index)renderBriefingSlide(index);el('briefingTime').textContent=`00:${String(Math.max(0,Math.ceil((15000-elapsed)/1000))).padStart(2,'0')}`;el('briefingProgress').style.width=`${elapsed/150}%`;
+    }
+    function activateSurface(site){
+      buildSurfaceSite(site);planet.visible=false;starField.visible=false;surfaceEnvironment.visible=true;surfaceMode=true;scene.fog.color.set(0x9a5a48);scene.fog.density=.0135;document.body.classList.add('surface-mode');el('surfaceHud').classList.add('show');el('surfaceGuide').classList.add('show');el('surfaceTitle').textContent=siteName(site);el('surfaceKind').textContent=`${siteKind(site)} · ${t('surface.local')}`;el('surfaceCopy').textContent=t(site.id==='base-1'?'surface.copy.base':site.id==='olympus'?'surface.copy.olympus':site.id==='valles'?'surface.copy.valles':'surface.copy.south');
+      camera.position.set(6.2,3.8,7.2);controls.target.set(0,.7,0);controls.minDistance=2;controls.maxDistance=11.5;controls.enablePan=true;controls.autoRotate=false;lastUserInteraction=performance.now();controls.enabled=true;renderer.toneMappingExposure=1.31;renderSimulation();setTimeout(()=>{if(surfaceMode&&currentSurfaceSite===site)startBriefing(site);},480);
+    }
+    function enterSurface(site){
+      if(!site)return;el('detailCard').classList.remove('show');controls.enabled=false;
+      const dive=site.object.getWorldPosition(new THREE.Vector3()).normalize().multiplyScalar(1.16);flight={start:camera.position.clone(),end:dive,startTime:performance.now(),duration:820};
+      setTimeout(()=>el('surfaceTransition').classList.add('active'),540);setTimeout(()=>activateSurface(site),920);setTimeout(()=>el('surfaceTransition').classList.remove('active'),1340);
+    }
+    function returnToOrbit(){
+      if(!surfaceMode)return;closeBriefing();el('surfaceTransition').classList.add('active');controls.enabled=false;
+      setTimeout(()=>{surfaceWorld.visible=false;surfaceEnvironment.visible=false;planet.visible=true;starField.visible=true;surfaceMode=false;scene.fog.color.set(0x050208);scene.fog.density=.018;sun.color.set(0xffe1bd);sun.intensity=3.45;sun.position.set(-4,2.2,4);rim.color.set(0x6a1a17);rim.intensity=.75;document.body.classList.remove('surface-mode');el('surfaceHud').classList.remove('show');el('surfaceGuide').classList.remove('show');camera.position.set(.15,.18,3.25);controls.target.set(0,0,0);controls.minDistance=1.42;controls.maxDistance=6;controls.enablePan=false;controls.autoRotate=true;controls.autoRotateSpeed=.32;controls.enabled=true;renderer.toneMappingExposure=1.12;clearSurfaceWorld();},430);
+      setTimeout(()=>el('surfaceTransition').classList.remove('active'),880);
+    }
+    function triggerSurfaceImpulse(){
+      if(!surfaceMode||!surfaceWorld.userData.corePosition)return;if(surfaceImpulse)surfaceWorld.remove(surfaceImpulse);
+      surfaceImpulse=addMesh(surfaceWorld,new THREE.SphereGeometry(.55,24,16),new THREE.MeshBasicMaterial({color:0x9bffd1,wireframe:true,transparent:true,opacity:.75}),...surfaceWorld.userData.corePosition.toArray());surfaceImpulse.castShadow=false;surfaceImpulseUntil=clock.getElapsedTime()+1.9;addEvent(t('event.impulse',{site:siteName(currentSurfaceSite)}));renderSimulation();
+    }
+    function animateSurface(t,dt){
+      if(!surfaceMode)return;const m=metrics?.()||{energy:100},phase=phaseAt(sim.hour),activeWork=phase.id==='work'||phase.id==='maintenance',solarAngle=sim.hour/SOL_HOURS*Math.PI*2,daylight=clamp(Math.sin((sim.hour-6.15)/12.3*Math.PI),0,1);
+      const visualDay=.28+daylight*.72,storm=sim?.stormRemaining>0;sun.position.set(Math.cos(solarAngle)*9,.7+daylight*7.2,Math.sin(solarAngle)*9);sun.color.set(daylight>.48?0xffdfbd:0xffaa76);sun.intensity=.78+daylight*3.05;rim.color.set(0xb44f38);rim.intensity=.32+(1-daylight)*.62;surfaceSkyMat.uniforms.uTime.value=t;surfaceSkyMat.uniforms.uDaylight.value=visualDay;surfaceSkyMat.uniforms.uStorm.value=storm?clamp(.45+sim.dust/120,.45,.92):sim.dust/350;surfaceHemisphere.intensity=.62+visualDay*.92;surfaceFill.intensity=.35+visualDay*.72;
+      const impulse=surfaceImpulseUntil>t?2.6:1;surfaceFlows.forEach((flow,fi)=>{const slow=flow.level==='critical'?.32:flow.level==='warn'?.68:1,energyDrive=clamp(m.energy/65,.12,1);flow.particles.forEach((p,i)=>{const u=(t*flow.speed*slow*energyDrive*impulse+i/flow.particles.length+flow.offset)%1;p.position.copy(flow.curve.getPointAt(u));p.visible=impulse>1||!(flow.level==='critical'&&Math.floor(t*4+i)%3===0);});flow.tube.material.opacity=impulse>1?.72:flow.level==='critical'?.2:flow.level==='warn'?.3:.42;});
+      if(surfaceImpulse){const age=1.9-Math.max(0,surfaceImpulseUntil-t);surfaceImpulse.scale.setScalar(1+age*5);surfaceImpulse.material.opacity=Math.max(0,.72-age*.42);if(t>surfaceImpulseUntil){surfaceWorld.remove(surfaceImpulse);surfaceImpulse.geometry.dispose();surfaceImpulse.material.dispose();surfaceImpulse=null;}}
+      surfaceAnimated.forEach(a=>{
+        if(a.type==='core'){const beat=sim.running?3.1:1.45;a.core.scale.setScalar(1+Math.sin(t*beat)*(.035+clamp(m.energy/100,0,1)*.035));a.ringA.rotation.z+=dt*(.28+m.energy/100*.5);a.ringB.rotation.x+=dt*.42;}
+        else if(a.type==='rover'){if(activeWork&&m.energy>12){a.progress=(a.progress||0)+dt*.52*clamp(m.energy/70,.25,1);a.object.position.x=-4+(a.progress%8);a.object.position.z=3.2+Math.sin(a.progress*.8)*.55;a.wheels?.forEach(w=>w.rotation.z-=dt*3.6);}}
+        else if(a.type==='solar'){a.object.rotation.y=a.baseRotation+(sim.hour-12.3)*.022;}
+        else if(a.type==='airlock'){const c=(t+a.phase)%18;let open=0;if(activeWork){if(c>3&&c<6)open=(c-3)/3;else if(c>=6&&c<10)open=1;else if(c>=10&&c<13)open=1-(c-10)/3;}a.object.position.y=a.baseY+open*a.travel;}
+        else if(a.type==='robot'){const drive=activeWork?1:0;a.object.rotation.y=Math.sin(t*.24)*.35*drive;a.shoulder.rotation.z=(-.18+Math.sin(t*.72)*.38)*drive;a.elbow.rotation.z=(-.5+Math.sin(t*.94+1.2)*.32)*drive;}
+        else if(a.type==='radar'&&m.energy>8)a.object.rotation.y+=dt*.42*clamp(m.energy/55,.2,1);
+        else if(a.type==='drill'){if(activeWork&&m.energy>12){a.object.rotation.y+=dt*4.6;a.object.position.y=1.15+Math.sin(t*1.8)*.08;}else a.object.position.y+=(1.15-a.object.position.y)*Math.min(1,dt*2);}
+        else if(a.type==='breath')a.object.scale.setScalar(1+Math.sin(t*1.4)*.004*clamp(m.oxygen/70,.25,1));
+        else if(a.type==='interior'){const power=clamp(m.energy/72,.08,1);a.object.intensity=(2.2+power*8.2)*(m.energy<48?.72+Math.sin(t*7+a.phase)*.22:1);}
+        else if(a.type==='roof')a.object.material.opacity=.11+daylight*.12;
+        else if(a.type==='lamp'){const base=10+clamp(m.energy/100,0,1)*22;a.object.intensity=m.energy<48?base*(.55+Math.random()*.9):base;}
+      });
+      if(dustCloud){const pos=dustCloud.geometry.attributes.position,storm=sim?.stormRemaining>0,speed=storm?3.2:.45;for(let i=0;i<pos.count;i++){let x=pos.getX(i)+dt*speed;if(x>9)x=-9;pos.setX(i,x);pos.setY(i,pos.getY(i)+Math.sin(t*2+i)*dt*.018);}pos.needsUpdate=true;dustCloud.material.opacity=storm?.48:.13;}
+    }
+
+    function latLonToVec3(lat,lon,r=1.025){const phi=(90-lat)*Math.PI/180,theta=(lon+180)*Math.PI/180;return new THREE.Vector3(-r*Math.sin(phi)*Math.cos(theta),r*Math.cos(phi),r*Math.sin(phi)*Math.sin(theta));}
+    const markerGroup = new THREE.Group(); planet.add(markerGroup);
+    const pickables=[];
+    SITES.forEach((site,i)=>{
+      const p=latLonToVec3(site.lat,site.lon), normal=p.clone().normalize();
+      const group=new THREE.Group();group.position.copy(p);group.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),normal);
+      const color=site.kind==='colony'?0x72e5aa:site.kind==='ice'?0xb6eaff:0xff9b59;
+      const stem=new THREE.Mesh(new THREE.CylinderGeometry(.003,.003,.075,8),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.7}));stem.position.y=.036;
+      const dot=new THREE.Mesh(new THREE.SphereGeometry(site.kind==='colony'?.018:.012,20,14),new THREE.MeshBasicMaterial({color}));dot.position.y=.078;dot.userData.site=site;
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.022,.028,32),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.6,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.079;ring.userData.pulse=i*.8;
+      group.add(stem,dot,ring);
+      if(site.kind==='colony'){
+        const dome=new THREE.Mesh(new THREE.SphereGeometry(.042,24,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshPhysicalMaterial({color:0x72e5aa,transmission:.45,transparent:true,opacity:.56,roughness:.18,emissive:0x123d2b,emissiveIntensity:1.4}));dome.scale.y=.48;dome.position.y=.006;group.add(dome);
+      }
+      markerGroup.add(group);pickables.push(dot);site.object=group;
+      const label=document.createElement('div');label.className='marker-label';label.innerHTML=`<span>${siteName(site)}</span>`;document.getElementById('labels').appendChild(label);site.label=label;
+    });
+
+    const list=document.getElementById('siteList');
+    let selected=null, flight=null;
+    function renderSiteList(){
+      list.innerHTML='';SITES.forEach(site=>{const b=document.createElement('button');b.className='site-row';b.dataset.id=site.id;b.innerHTML=`<span class="kind-icon">${site.icon}</span><span><b>${siteName(site)}</b><small>${siteKind(site)} · ${site.lat.toFixed(1)}° / ${site.lon.toFixed(1)}°</small></span><span class="arrow">›</span>`;b.onclick=()=>selectSite(site);list.appendChild(b);if(site.label)site.label.querySelector('span').textContent=siteName(site);});
+      if(selected)document.querySelector(`.site-row[data-id="${selected.id}"]`)?.classList.add('active');
+    }
+    renderSiteList();
+
+    function selectSite(site){
+      selected=site;document.querySelectorAll('.site-row').forEach(el=>el.classList.toggle('active',el.dataset.id===site.id));
+      document.getElementById('detailMeta').textContent=`${siteKind(site)} · ${site.lat.toFixed(2)}° / ${site.lon.toFixed(2)}°`;
+      document.getElementById('detailTitle').textContent=siteName(site);document.getElementById('detailText').textContent=siteBlurb(site);document.getElementById('detailCard').classList.add('show');
+      document.getElementById('enterSite').textContent=t(site.kind==='colony'?'sites.enterBase':'sites.enterPlace');document.getElementById('enterSite').onclick=()=>enterSurface(site);
+      document.getElementById('rightPanel').classList.remove('open');
+      const world=site.object.getWorldPosition(new THREE.Vector3()).normalize();
+      const end=world.multiplyScalar(2.35);flight={start:camera.position.clone(),end,startTime:performance.now(),duration:1450};controls.autoRotate=false;document.getElementById('rotateBtn').classList.remove('active');
+    }
+    function resetCamera(){flight={start:camera.position.clone(),end:new THREE.Vector3(.15,.18,3.25),startTime:performance.now(),duration:1100};controls.target.set(0,0,0);}
+    document.getElementById('closeDetail').onclick=()=>document.getElementById('detailCard').classList.remove('show');
+    document.getElementById('resetBtn').onclick=resetCamera;
+    document.getElementById('rotateBtn').onclick=e=>{controls.autoRotate=!controls.autoRotate;e.currentTarget.classList.toggle('active',controls.autoRotate);};
+    document.getElementById('hudToggle').onclick=()=>document.getElementById('rightPanel').classList.toggle('open');
+
+    const slider=document.getElementById('stageSlider');
+    function setStage(v){const n=Number(v),stage=n/100;terraformMat.uniforms.uStage.value=stage;document.getElementById('stageValue').textContent=n+'%';const era=ERAS.find(e=>n<=e.max)||ERAS[3];document.getElementById('eraIcon').textContent=era.icon;document.getElementById('eraTitle').textContent=t(`${era.key}.title`);document.getElementById('eraText').textContent=t(`${era.key}.text`);atmosphere.material.uniforms.uColor.value.set(n>70?'#76b69b':n>38?'#d78956':'#d96739');atmosphere.material.uniforms.uIntensity.value=.5+stage*.28;}
+    slider.addEventListener('input',e=>setStage(e.target.value));setStage(15);
+
+    // Colony Digital Twin: a transparent rule-based simulation, not a survival forecast.
+    const SOL_HOURS=24.65, CREW=8, clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+    const DEFAULT_CONFIG={shield:3,recycle:94,nuclear:38,exercise:2,delay:12,storm:21,priority:'balanced',speed:4};
+    const NETWORK_NODES=[
+      {key:'energy',x:400,y:68,r:34},{key:'water',x:195,y:170,r:31},{key:'oxygen',x:605,y:170,r:31},
+      {key:'food',x:125,y:335,r:30},{key:'habitat',x:675,y:335,r:30},{key:'crew',x:400,y:300,r:48,core:true},
+      {key:'health',x:245,y:475,r:31},{key:'morale',x:555,y:475,r:31},{key:'maintenance',x:400,y:570,r:31},{key:'comms',x:400,y:175,r:25}
+    ];
+    const NETWORK_EDGES=[['energy','water'],['energy','oxygen'],['energy','habitat'],['energy','comms'],['water','food'],['water','crew'],['oxygen','crew'],['food','crew'],['habitat','crew'],['comms','crew'],['crew','health'],['crew','morale'],['maintenance','water'],['maintenance','oxygen'],['maintenance','habitat'],['maintenance','crew']];
+    const PHASES=[
+      {id:'sleep',start:22,end:6.5,demand:.78},{id:'morning',start:6.5,end:9,demand:1.08},
+      {id:'work',start:9,end:13,demand:1.18},{id:'exercise',start:13,end:15,demand:1.15},
+      {id:'maintenance',start:15,end:19,demand:1.12},{id:'evening',start:19,end:22,demand:.94}
+    ];
+    const el=id=>document.getElementById(id), svgNS='http://www.w3.org/2000/svg';
+    let labOpen=false, lastSimUi=0, sim;
+
+    function freshSimulation(){
+      return {running:false,sol:1,hour:6.5,stormRemaining:DEFAULT_CONFIG.storm,energyKWh:1820,waterL:4260,oxygenKg:91.4,foodKg:812,habitat:88,health:86,morale:71,maintenance:76,dust:31,events:[],config:{...DEFAULT_CONFIG}};
+    }
+    function phaseAt(hour){return PHASES.find(p=>p.start<p.end?hour>=p.start&&hour<p.end:hour>=p.start||hour<p.end)||PHASES[0];}
+    function clockText(hour,withSeconds=false){const h=Math.floor(hour)%25,m=Math.floor((hour-h)*60),s=Math.floor((((hour-h)*60)-m)*60);return [h,m,...(withSeconds?[s]:[])].map(v=>String(v).padStart(2,'0')).join(':');}
+    function addEvent(text,time=`S${String(sim.sol).padStart(3,'0')} ${clockText(sim.hour)}`){sim.events.unshift({time,text});sim.events=sim.events.slice(0,18);}
+    function configValue(key){return Number(sim.config[key]);}
+    function dustFactor(){return sim.stormRemaining>0?.16:Math.max(.78,1-sim.dust/260);}
+    function averageGeneration(){const nuclear=950*configValue('nuclear')/100;return nuclear+950*(1-configValue('nuclear')/100)*dustFactor();}
+    function averageDemand(){const priorityExtra=sim.config.priority==='maintenance'?38:sim.config.priority==='health'?24:sim.config.priority==='survival'?-22:0;return 790+priorityExtra;}
+    function metrics(){
+      const base={energy:sim.energyKWh/2400*100,water:sim.waterL/5200*100,oxygen:sim.oxygenKg/110*100,food:sim.foodKg/900*100,habitat:sim.habitat,health:sim.health,morale:sim.morale,maintenance:sim.maintenance,comms:100-(configValue('delay')-4)*2.25};
+      base.crew=(base.oxygen+base.habitat+base.health+base.morale)/4;Object.keys(base).forEach(k=>base[k]=clamp(base[k],0,100));return base;
+    }
+    function hourlyRates(){
+      const p=phaseAt(sim.hour), nuclearShare=configValue('nuclear')/100;
+      const nuclearPower=950*nuclearShare/SOL_HOURS;
+      const daylight=Math.max(0,Math.sin((sim.hour-6.15)/12.3*Math.PI));
+      const solarDaily=950*(1-nuclearShare)*dustFactor(), solarPower=solarDaily*daylight/7.83;
+      const demand=(790/SOL_HOURS)*p.demand+(sim.config.priority==='maintenance'?1.55:sim.config.priority==='health'?.98:sim.config.priority==='survival'?-0.9:0);
+      const energyBalance=nuclearPower+solarPower-demand, energyFactor=sim.energyKWh>260?1:clamp(sim.energyKWh/260,.18,1);
+      const grossWater=CREW*24/SOL_HOURS, netWaterLoss=grossWater*(1-configValue('recycle')/100);
+      const icePerSol=sim.config.priority==='survival'?17:sim.config.priority==='maintenance'?11:sim.config.priority==='balanced'?10:7;
+      const workFactor=(p.id==='work'||p.id==='maintenance')?1.65:.62;
+      const waterBalance=icePerSol/SOL_HOURS*workFactor-netWaterLoss;
+      const oxygenUse=CREW*.84/SOL_HOURS*(p.id==='exercise'?1.22:1);
+      const oxygenMade=(7.4+.42)/SOL_HOURS*energyFactor*(p.id==='sleep'?.78:1.04);
+      const foodBalance=(2.2*energyFactor-6)/SOL_HOURS;
+      const maintenanceGain=sim.config.priority==='maintenance'?2.2:sim.config.priority==='survival'?.85:sim.config.priority==='balanced'?.32:-.15;
+      const maintenanceBalance=(maintenanceGain-(sim.stormRemaining>0?1.42:.55))/SOL_HOURS;
+      const radiation=Math.max(0,2.5-configValue('shield'))*.42;
+      const healthBalance=((configValue('exercise')-2)*.24-.07-radiation+(sim.config.priority==='health'?.25:0))/SOL_HOURS;
+      const moraleBalance=((p.id==='evening'?.22:0)+(sim.config.priority==='health'?.18:0)-(sim.stormRemaining>0?.18:0)-(configValue('delay')-4)*.008)/SOL_HOURS;
+      const dustBalance=((sim.stormRemaining>0?3.4:.5)-(sim.config.priority==='maintenance'?3.1:.72))/SOL_HOURS;
+      return {energyBalance,waterBalance,oxygenBalance:oxygenMade-oxygenUse,foodBalance,maintenanceBalance,healthBalance,moraleBalance,dustBalance,powerIn:nuclearPower+solarPower,powerOut:demand};
+    }
+    function diagnose(){
+      const m=metrics(), gen=averageGeneration(), demand=averageDemand(), issues=[];
+      if(gen<demand) issues.push({severity:(m.energy<48||sim.stormRemaining>0)?'critical':'warn',title:t('diag.energy.title'),text:t('diag.energy.text',{gen:Math.round(gen),demand:Math.round(demand)}),targets:['energy','water','oxygen','habitat']});
+      if(sim.stormRemaining>0) issues.push({severity:sim.dust>55?'critical':'warn',title:t('diag.storm.title'),text:t('diag.storm.text',{sols:sim.stormRemaining}),targets:['maintenance','habitat','energy']});
+      const waterNet=10-(CREW*24*(1-configValue('recycle')/100));
+      if(waterNet<0||configValue('recycle')<94) issues.push({severity:configValue('recycle')<89?'critical':'warn',title:t('diag.water.title'),text:t('diag.water.text',{recycle:configValue('recycle'),loss:Math.abs(waterNet).toFixed(1)}),targets:['water','crew']});
+      if(configValue('shield')<2.5) issues.push({severity:configValue('shield')<1.5?'critical':'warn',title:t('diag.shield.title'),text:t('diag.shield.text',{shield:configValue('shield').toFixed(1)}),targets:['habitat','health']});
+      if(configValue('exercise')<2) issues.push({severity:configValue('exercise')<1?'critical':'warn',title:t('diag.exercise.title'),text:t('diag.exercise.text',{hours:configValue('exercise').toFixed(1)}),targets:['health','crew']});
+      issues.push({severity:'warn',title:t('diag.food.title'),text:t('diag.food.text',{share:Math.round(2.2/6*100)}),targets:['food','morale']});
+      if(configValue('delay')>8) issues.push({severity:configValue('delay')>18?'critical':'warn',title:t('diag.delay.title'),text:t('diag.delay.text',{delay:configValue('delay')}),targets:['comms','crew']});
+      if(m.maintenance<62||sim.dust>64) issues.push({severity:m.maintenance<42?'critical':'warn',title:t('diag.maintenance.title'),text:t('diag.maintenance.text'),targets:['maintenance','oxygen','habitat','crew']});
+      if(m.morale<60) issues.push({severity:m.morale<42?'critical':'warn',title:t('diag.morale.title'),text:t('diag.morale.text'),targets:['morale','crew','maintenance']});
+      return issues;
+    }
+    function createOrganism(){
+      const links=el('systemLinks'),nodes=el('systemNodes'),byKey=Object.fromEntries(NETWORK_NODES.map(n=>[n.key,n]));
+      NETWORK_EDGES.forEach(([a,b])=>{const A=byKey[a],B=byKey[b],line=document.createElementNS(svgNS,'line');line.setAttribute('x1',A.x);line.setAttribute('y1',A.y);line.setAttribute('x2',B.x);line.setAttribute('y2',B.y);line.setAttribute('class','system-link');line.dataset.a=a;line.dataset.b=b;links.appendChild(line);});
+      NETWORK_NODES.forEach(n=>{const g=document.createElementNS(svgNS,'g');g.setAttribute('class',`system-node${n.core?' core-node':''}`);g.setAttribute('transform',`translate(${n.x} ${n.y})`);g.dataset.key=n.key;g.innerHTML=`<circle class="node-halo" r="${n.r+13}"/><circle class="node-ring" r="${n.r+7}"/><circle class="node-core" r="${n.r}"/><text y="-2">${t(`network.${n.key}`)}</text><text class="node-value" y="15">--%</text>`;nodes.appendChild(g);});
+    }
+    function levelRank(level){return level==='critical'?2:level==='warn'?1:0;}
+    function issueLevelMap(issues){const predicted={};issues.forEach(issue=>issue.targets.forEach(key=>{if(levelRank(issue.severity)>levelRank(predicted[key]))predicted[key]=issue.severity;}));return predicted;}
+    function riskValue(issues){const critical=issues.filter(i=>i.severity==='critical').length,warns=issues.length-critical;return clamp(18+critical*19+warns*7+Math.max(0,55-metrics().energy)*.42,0,99);}
+    function renderOrganism(issues){
+      const m=metrics(), predicted=issueLevelMap(issues);
+      document.querySelectorAll('.system-node').forEach(g=>{const key=g.dataset.key,value=m[key],resourceLevel=value<48?'critical':value<68?'warn':'stable',level=levelRank(predicted[key])>levelRank(resourceLevel)?predicted[key]:resourceLevel;g.classList.toggle('warn',level==='warn');g.classList.toggle('critical',level==='critical');g.querySelector('.node-value').textContent=`${Math.round(value)}%`;});
+      document.querySelectorAll('.system-link').forEach(line=>{const levels=[line.dataset.a,line.dataset.b].map(k=>{const node=document.querySelector(`.system-node[data-key="${k}"]`);return node.classList.contains('critical')?'critical':node.classList.contains('warn')?'warn':'stable';});const level=levels.sort((a,b)=>levelRank(b)-levelRank(a))[0];line.setAttribute('class',`system-link ${level==='stable'?'':level}`);});
+    }
+    function updateSurfaceHealth(issues){
+      if(!surfaceMode)return;const m=metrics(),predicted=issueLevelMap(issues),levels={};
+      Object.keys(surfaceSystemMeshes).forEach(key=>{const value=m[key]??m.crew,resourceLevel=value<48?'critical':value<68?'warn':'stable',level=levelRank(predicted[key])>levelRank(resourceLevel)?predicted[key]:resourceLevel;levels[key]=level;const color=level==='critical'?0xff2f25:level==='warn'?0xff8a3d:0x2ebf7f;surfaceSystemMeshes[key].forEach(o=>{o.material.emissive.setHex(color);o.material.emissiveIntensity=level==='critical'?1.25:level==='warn'?.72:.28;});});
+      surfaceFlows.forEach(flow=>flow.level=levels[flow.key]||predicted[flow.key]||'stable');const risk=riskValue(issues),energyLevel=levels.energy||predicted.energy||'stable';
+      el('surfaceEnergy').textContent=t(energyLevel==='critical'?'state.overloaded':energyLevel==='warn'?'state.loaded':'state.active');el('surfaceEnergy').style.color=energyLevel==='critical'?'#ff6653':energyLevel==='warn'?'var(--ember)':'var(--green)';
+      el('surfacePulse').textContent=`${Math.round(62+risk*.18+(sim.running?5:0))} BPM`;el('surfaceRisk').textContent=t(risk>74?'risk.critical':risk>49?'risk.high':risk>28?'risk.elevated':'status.stable').toUpperCase();el('surfaceRisk').style.color=risk>74?'#ff6653':risk>49?'var(--ember)':'var(--green)';
+    }
+    function renderWeaknesses(issues){
+      const critical=issues.filter(i=>i.severity==='critical').length,warns=issues.length-critical,risk=riskValue(issues);
+      el('riskScore').textContent=Math.round(risk);el('riskLabel').textContent=t(risk>74?'risk.critical':risk>49?'risk.high':risk>28?'risk.elevated':'risk.controlled');
+      el('riskText').textContent=issues[0]?.text||t('diag.stable');
+      el('weaknessList').innerHTML=issues.slice(0,5).map(i=>`<article class="weakness ${i.severity}"><b>${i.title}<span>${t(i.severity==='critical'?'status.critical':'status.watch')}</span></b><p>${i.text}</p></article>`).join('');
+      el('organismSummary').textContent=t('summary',{critical,warns});
+    }
+    function renderResources(){
+      const m=metrics(),r=hourlyRates(),foodNet=Math.max(.1,6-2.2*clamp(m.energy/50,0,1));
+      el('energyStock').textContent=`${(sim.energyKWh/1000).toFixed(2)} MWh`;el('energyNote').textContent=`${Math.round(m.energy)}% · ${r.energyBalance>=0?'+':''}${r.energyBalance.toFixed(1)} kW`;
+      const locale={de:'de-DE',en:'en-US',fr:'fr-FR',tr:'tr-TR',es:'es-ES'}[currentLang];
+      el('waterStock').textContent=`${Math.round(sim.waterL).toLocaleString(locale)} L`;el('waterNote').textContent=currentLang==='de'?`${sim.config.recycle}% Rückgewinnung`:`${sim.config.recycle}% recovery`;
+      el('oxygenStock').textContent=`${sim.oxygenKg.toFixed(1)} kg`;el('oxygenNote').textContent=`${(sim.oxygenKg/(CREW*.84)).toFixed(1)} Crew-Sols`;
+      el('foodStock').textContent=`${Math.round(sim.foodKg).toLocaleString(locale)} kg`;el('foodNote').textContent=`≈ ${Math.floor(sim.foodKg/foodNet)} Sols`;
+    }
+    function renderEvents(){el('eventItems').innerHTML=sim.events.map(e=>`<div class="event"><time>${e.time}</time><span>${e.text}</span></div>`).join('');}
+    function renderSimulation(){
+      const phase=phaseAt(sim.hour),issues=diagnose();el('simState').textContent=t(sim.running?'state.running':'state.paused');el('simState').style.color=sim.running?'var(--green)':'';el('simPhase').textContent=t(`phase.${phase.id}.label`);el('simClock').textContent=`${String(sim.sol).padStart(3,'0')} · ${clockText(sim.hour)}`;
+      document.querySelectorAll('.phase-row').forEach(row=>row.classList.toggle('active',row.dataset.phase===phase.id));
+      el('runSim').textContent=t(sim.running?'sim.pause':'sim.run');renderOrganism(issues);renderWeaknesses(issues);renderResources();renderEvents();updateSurfaceHealth(issues);
+    }
+    function updateOutputs(){
+      el('shieldOut').textContent=`${configValue('shield').toFixed(1)} m`;el('recycleOut').textContent=`${configValue('recycle')}%`;el('nuclearOut').textContent=`${configValue('nuclear')}%`;
+      el('exerciseOut').textContent=`${configValue('exercise').toFixed(1)} h`;el('delayOut').textContent=`${configValue('delay')} min`;el('stormOut').textContent=`${sim.stormRemaining} Sol${sim.stormRemaining===1?'':'s'}`;
+    }
+    function completeSol(){
+      sim.sol++;if(sim.stormRemaining>0){sim.stormRemaining--;el('stormInput').value=sim.stormRemaining;sim.config.storm=sim.stormRemaining;}
+      addEvent(t('event.complete',{energy:Math.round(metrics().energy),maintenance:Math.round(sim.maintenance),dust:Math.round(sim.dust)}),`S${String(sim.sol-1).padStart(3,'0')} ${t('event.end')}`);
+      if(sim.stormRemaining===0)addEvent(t('event.clear'));updateOutputs();
+    }
+    function advanceSimulation(hours){
+      const steps=Math.max(1,Math.ceil(hours/.1)),step=hours/steps;
+      for(let i=0;i<steps;i++){
+        const r=hourlyRates();sim.energyKWh=clamp(sim.energyKWh+r.energyBalance*step,0,2400);sim.waterL=clamp(sim.waterL+r.waterBalance*step,0,5200);sim.oxygenKg=clamp(sim.oxygenKg+r.oxygenBalance*step,0,110);sim.foodKg=clamp(sim.foodKg+r.foodBalance*step,0,900);
+        sim.maintenance=clamp(sim.maintenance+r.maintenanceBalance*step,0,100);sim.health=clamp(sim.health+r.healthBalance*step,0,100);sim.morale=clamp(sim.morale+r.moraleBalance*step,0,100);sim.dust=clamp(sim.dust+r.dustBalance*step,0,100);
+        const integrityLoss=(Math.max(0,65-sim.maintenance)*.002+Math.max(0,sim.dust-55)*.0015)/SOL_HOURS;sim.habitat=clamp(sim.habitat-integrityLoss*step,0,100);
+        sim.hour+=step;if(sim.hour>=SOL_HOURS){sim.hour-=SOL_HOURS;completeSol();}
+      }
+        if(sim.energyKWh<=0||sim.oxygenKg<=0){sim.running=false;addEvent(t('event.stop'));}
+    }
+    function resetSimulation(){
+      sim=freshSimulation();Object.entries(DEFAULT_CONFIG).forEach(([key,value])=>{const input=el(`${key}Input`);if(input)input.value=value;});
+      addEvent(t('event.storm'));addEvent(t('event.wake'));addEvent(t('event.link'));updateOutputs();renderSimulation();
+    }
+    createOrganism();resetSimulation();
+    function applyLanguage(lang){
+      currentLang=supportedLanguages.includes(lang)?lang:'de';document.documentElement.lang=currentLang;
+      try{localStorage.setItem('mars-language',currentLang);}catch{}
+      document.querySelectorAll('[data-i18n]').forEach(node=>node.textContent=t(node.dataset.i18n));
+      el('languageSelect').value=currentLang;renderSiteList();setStage(slider.value);
+      NETWORK_NODES.forEach(node=>{const label=document.querySelector(`.system-node[data-key="${node.key}"] text:not(.node-value)`);if(label)label.textContent=t(`network.${node.key}`);});
+      if(selected){el('detailMeta').textContent=`${siteKind(selected)} · ${selected.lat.toFixed(2)}° / ${selected.lon.toFixed(2)}°`;el('detailTitle').textContent=siteName(selected);el('detailText').textContent=siteBlurb(selected);el('enterSite').textContent=t(selected.kind==='colony'?'sites.enterBase':'sites.enterPlace');}
+      if(surfaceMode&&currentSurfaceSite){el('surfaceTitle').textContent=siteName(currentSurfaceSite);el('surfaceKind').textContent=`${siteKind(currentSurfaceSite)} · ${t('surface.local')}`;el('surfaceCopy').textContent=t(currentSurfaceSite.id==='base-1'?'surface.copy.base':currentSurfaceSite.id==='olympus'?'surface.copy.olympus':currentSurfaceSite.id==='valles'?'surface.copy.valles':'surface.copy.south');}
+      if(briefing){briefing.slides=briefingSlides(briefing.site);renderBriefingSlide(Math.max(0,briefing.index));}
+      updateOutputs();renderSimulation();
+    }
+    el('languageSelect').addEventListener('change',event=>applyLanguage(event.target.value));applyLanguage(currentLang);
+    const inputBindings={shield:'shield',recycle:'recycle',nuclear:'nuclear',exercise:'exercise',delay:'delay'};
+    Object.entries(inputBindings).forEach(([id,key])=>el(`${id}Input`).addEventListener('input',e=>{sim.config[key]=Number(e.target.value);updateOutputs();renderSimulation();}));
+    el('stormInput').addEventListener('input',e=>{sim.stormRemaining=Number(e.target.value);sim.config.storm=sim.stormRemaining;updateOutputs();renderSimulation();});
+    el('priorityInput').addEventListener('change',e=>{sim.config.priority=e.target.value;addEvent(t('event.priority',{priority:e.target.options[e.target.selectedIndex].text}));renderSimulation();});
+    el('speedInput').addEventListener('change',e=>{sim.config.speed=Number(e.target.value);});
+    el('runSim').onclick=()=>{sim.running=!sim.running;if(sim.running)addEvent(t('event.started',{speed:sim.config.speed}));renderSimulation();};
+    el('resetSim').onclick=resetSimulation;
+    el('openLab').onclick=()=>{closeBriefing();labOpen=true;document.body.classList.add('lab-mode');el('colonyLab').classList.add('open');el('colonyLab').setAttribute('aria-hidden','false');controls.enabled=false;renderSimulation();};
+    el('closeLab').onclick=()=>{labOpen=false;document.body.classList.remove('lab-mode');el('colonyLab').classList.remove('open');el('colonyLab').setAttribute('aria-hidden','true');controls.enabled=true;};
+    el('briefingClose').onclick=closeBriefing;el('briefingReplay').onclick=()=>startBriefing(currentSurfaceSite);el('surfaceImpulse').onclick=triggerSurfaceImpulse;el('surfaceOrganism').onclick=()=>el('openLab').click();el('surfaceOrbit').onclick=returnToOrbit;el('backToOrbit').onclick=returnToOrbit;
+    addEventListener('keydown',e=>{if(e.key==='Escape'&&labOpen)el('closeLab').click();else if(e.key==='Escape'&&surfaceMode)returnToOrbit();});
+
+    const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+    let pointerStart={x:0,y:0};
+    renderer.domElement.addEventListener('pointerdown',e=>{pointerStart={x:e.clientX,y:e.clientY};});
+    renderer.domElement.addEventListener('pointerup',e=>{if(Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y)>6)return;const rect=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-rect.left)/rect.width)*2-1;pointer.y=-((e.clientY-rect.top)/rect.height)*2+1;raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(pickables,false)[0];if(hit)selectSite(hit.object.userData.site);});
+
+    const clock=new THREE.Clock();let lastFrame=performance.now();
+    function animate(){requestAnimationFrame(animate);const elapsed=clock.getElapsedTime(),now=performance.now(),realSeconds=Math.min(.1,(now-lastFrame)/1000);lastFrame=now;terraformMat.uniforms.uTime.value=elapsed;dustMat.uniforms.uTime.value=elapsed;planetDust.rotation.y=elapsed*.004;
+      updateBriefing(now);if(!labOpen&&!flight&&now-lastUserInteraction>12000){controls.autoRotate=true;controls.autoRotateSpeed=surfaceMode?.12:.32;}
+      if(sim.running){advanceSimulation(realSeconds*.25*sim.config.speed);if(now-lastSimUi>160){renderSimulation();lastSimUi=now;}}
+      animateSurface(elapsed,realSeconds);
+      markerGroup.children.forEach((g,i)=>{const ring=g.children[2],s=1+((elapsed*.45+i*.23)%1)*1.55;ring.scale.setScalar(s);ring.material.opacity=.62*(1-((elapsed*.45+i*.23)%1));});
+      if(flight){const t=Math.min(1,(performance.now()-flight.startTime)/flight.duration),ease=t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;camera.position.lerpVectors(flight.start,flight.end,ease);if(t>=1)flight=null;}
+      controls.update();
+      SITES.forEach(site=>{const p=site.object.getWorldPosition(new THREE.Vector3()),front=p.clone().sub(camera.position).dot(p.clone().normalize())<0;p.project(camera);site.label.style.left=((p.x*.5+.5)*innerWidth)+'px';site.label.style.top=((-p.y*.5+.5)*innerHeight)+'px';site.label.classList.toggle('visible',front&&p.z<1);});
+      document.getElementById('solClock').textContent=clockText(sim.hour,true);
+      renderer.render(scene,camera);
+    }
+    animate();
+    addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+    setTimeout(()=>document.getElementById('loading').classList.add('done'),650);
+  </script>
+</body>
+</html>
